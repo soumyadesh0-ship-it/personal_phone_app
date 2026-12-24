@@ -22,6 +22,11 @@ environment:
   sdk: ^3.14.4
 
 # Dependencies specify other packages that your package needs in order to work.
+# Enable SQLite3MultipleCiphers (`sqlite3mc`) via official sqlite3 build hooks.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
 # To automatically upgrade your package dependencies to the latest versions
 # consider running `flutter pub upgrade --major-versions`. Alternatively,
 # dependencies can be manually updated by changing the version numbers below to
@@ -35,6 +40,14 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  drift: ^2.36.0
+  sqlite3: ^3.9.4
+  path_provider: ^2.1.7
+  path: ^1.9.1
+  local_auth: ^3.0.4
+  flutter_secure_storage: ^11.2.0
+  uuid: ^4.7.0
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:
@@ -46,6 +59,8 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  drift_dev: ^2.36.0
+  build_runner: ^2.17.2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
