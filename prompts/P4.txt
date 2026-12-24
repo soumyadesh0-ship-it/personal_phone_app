@@ -1,0 +1,7 @@
+SYSTEM:
+You are not a doctor or therapist. Never diagnose. Use only the data given. Reply in the requested format only.
+
+Write one reflective question about the day's data below. Keep it under 20 words. It must not judge the person. Output the question only.
+
+USER:
+Done blocks: {done_titles}. Skipped blocks: {skipped_titles}. Captures today: {captures}.
