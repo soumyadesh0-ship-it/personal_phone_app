@@ -1,25 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/database/entries_repository.dart';
+import 'core/database/workouts_repository.dart';
 import 'core/theme/app_palette.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/mood_character.dart';
 import 'core/widgets/playful_widgets.dart';
+import 'features/analysis/analysis_screen.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/journal_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/tasks/today_screen.dart';
+import 'features/workout/workout_screen.dart';
 
-/// Five-tab bottom navigation shell matching `docs/spec.md` section 10:
+/// Five-tab bottom navigation shell connecting all M1–M3 screens:
 /// Today, Capture, Journal, Analysis, and Workout.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.repository,
+    required this.workoutsRepository,
     required this.themeController,
     required this.onLockNow,
   });
 
   final EntriesRepository repository;
+  final WorkoutsRepository workoutsRepository;
   final ThemeController themeController;
   final VoidCallback onLockNow;
 
@@ -28,8 +34,8 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  // Default to Capture during M1 so saving a thought takes one tap.
-  int _selectedIndex = 1;
+  // Open on the Today personal dashboard.
+  int _selectedIndex = 0;
 
   static const List<String> _titles = [
     'Today',
@@ -38,6 +44,11 @@ class _AppShellState extends State<AppShell> {
     'Analysis',
     'Workout',
   ];
+
+  void _selectTab(int index) {
+    if (_selectedIndex == index) return;
+    setState(() => _selectedIndex = index);
+  }
 
   void _openSettings() {
     Navigator.of(context).push(
@@ -51,14 +62,12 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
     final body = switch (_selectedIndex) {
-      0 => const _MilestonePlaceholder(
-          key: ValueKey('tab-today'),
-          character: CharacterKind.energizedCrown,
-          accent: AppPalette.yellow,
-          title: 'Today Dashboard',
-          milestone: 'Planned for M2',
-          description:
-              'Your priorities, time blocks, and Google Calendar sync will live right here.',
+      0 => TodayScreen(
+          key: const ValueKey('tab-today'),
+          entriesRepository: widget.repository,
+          workoutsRepository: widget.workoutsRepository,
+          onNavigateTab: _selectTab,
+          onOpenSettings: _openSettings,
         ),
       1 => CaptureScreen(
           key: const ValueKey('tab-capture'),
@@ -68,23 +77,14 @@ class _AppShellState extends State<AppShell> {
           key: const ValueKey('tab-journal'),
           repository: widget.repository,
         ),
-      3 => const _MilestonePlaceholder(
-          key: ValueKey('tab-analysis'),
-          character: CharacterKind.curiousArch,
-          accent: AppPalette.skyBlue,
-          title: 'Analysis',
-          milestone: 'Planned for M5',
-          description:
-              'On-device charts for time by category, plan vs done, and tag themes arrive in M5.',
+      3 => AnalysisScreen(
+          key: const ValueKey('tab-analysis'),
+          entriesRepository: widget.repository,
+          workoutsRepository: widget.workoutsRepository,
         ),
-      4 => const _MilestonePlaceholder(
-          key: ValueKey('tab-workout'),
-          character: CharacterKind.focusedTriangle,
-          accent: AppPalette.coral,
-          title: 'Workout',
-          milestone: 'Planned for M6',
-          description:
-              'Your 2027 progression ladders, daily sessions, and monthly tests arrive in M6.',
+      4 => WorkoutScreen(
+          key: const ValueKey('tab-workout'),
+          repository: widget.workoutsRepository,
         ),
       _ => const SizedBox.shrink(),
     };
@@ -144,7 +144,7 @@ class _AppShellState extends State<AppShell> {
         minimum: const EdgeInsets.fromLTRB(16, 4, 16, 12),
         child: _FloatingPillNavBar(
           selectedIndex: _selectedIndex,
-          onSelected: (index) => setState(() => _selectedIndex = index),
+          onSelected: _selectTab,
         ),
       ),
     );
@@ -302,97 +302,6 @@ class _NavBarItem extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MilestonePlaceholder extends StatelessWidget {
-  const _MilestonePlaceholder({
-    super.key,
-    required this.character,
-    required this.accent,
-    required this.title,
-    required this.milestone,
-    required this.description,
-  });
-
-  final CharacterKind character;
-  final Color accent;
-  final String title;
-  final String milestone;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final brightness = theme.brightness;
-
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: PlayfulCard(
-            color: AppPalette.softTint(accent, brightness),
-            borderColor: accent.withValues(alpha: 0.6),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
-            radius: 28,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    MoodCharacter(kind: character, size: 84, color: accent),
-                    const Positioned(
-                      right: -18,
-                      top: -6,
-                      child: SunburstDoodle(
-                        size: 24,
-                        color: AppPalette.charcoal,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: const ShapeDecoration(
-                    color: AppPalette.charcoal,
-                    shape: StadiumBorder(),
-                  ),
-                  child: Text(
-                    milestone,
-                    style: const TextStyle(
-                      color: AppPalette.cream,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  style: theme.textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  description,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.of(context).inkMuted,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
           ),
         ),
       ),

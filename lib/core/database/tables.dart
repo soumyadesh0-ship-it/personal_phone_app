@@ -28,3 +28,26 @@ class Entries extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+/// Drift table storing logged workout sessions (added safely in schema v2).
+class Workouts extends Table {
+  @override
+  String get tableName => 'workouts';
+
+  TextColumn get id => text()();
+
+  DateTimeColumn get createdAt => dateTime().named('created_at')();
+
+  DateTimeColumn get workoutDate => dateTime().named('workout_date')();
+
+  TextColumn get name => text()();
+
+  TextColumn get activityType => text().named('activity_type')();
+
+  IntColumn get durationMinutes => integer().named('duration_minutes')();
+
+  TextColumn get notes => text().withDefault(const Constant(''))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

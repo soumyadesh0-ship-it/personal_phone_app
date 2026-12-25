@@ -12,6 +12,14 @@ class _AlwaysAllowAuth implements AuthProvider {
       const AuthOutcome(status: AuthStatus.authenticated);
 }
 
+class _LockedAuth implements AuthProvider {
+  @override
+  Future<AuthOutcome> authenticate() async => const AuthOutcome(
+        status: AuthStatus.cancelled,
+        message: 'Tap Unlock to try again.',
+      );
+}
+
 class _MemoryThemeStore implements ThemePreferenceStore {
   ThemeMode mode = ThemeMode.system;
 
@@ -25,7 +33,8 @@ class _MemoryThemeStore implements ThemePreferenceStore {
 }
 
 void main() {
-  testWidgets('unlocks, saves a text entry in Capture, and shows it in Journal',
+  testWidgets(
+      'full M1–M3 flow: Today, Capture, Journal, Analysis, Workout, Settings',
       (WidgetTester tester) async {
     final themeStore = _MemoryThemeStore();
     await tester.pumpWidget(
@@ -36,22 +45,22 @@ void main() {
             AppDatabase.forTesting(NativeDatabase.memory()),
       ),
     );
-
-    // Wait for initial unlock callback + in-memory DB setup.
     await tester.pumpAndSettle();
 
-    // 5-tab navigation shell is visible and defaults to Capture.
-    expect(find.text('Write a thought'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Capture'), findsWidgets);
-    expect(find.text('Journal'), findsOneWidget);
-    expect(find.text('Analysis'), findsOneWidget);
+    // Opens on Today dashboard with all 5 tabs visible.
+    expect(find.text('Capture a thought'), findsOneWidget);
+    expect(find.text('Today'), findsWidgets);
+    expect(find.text('Capture'), findsOneWidget);
+    expect(find.text('Journal'), findsWidgets);
+    expect(find.text('Analysis'), findsWidgets);
     expect(find.text('Workout'), findsOneWidget);
 
-    // Save a text entry with a tag.
+    // Go to Capture and save an entry with tag "Study".
+    await tester.tap(find.text('Capture'));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byType(TextField).first,
-      'Finished reading the M1 architecture.',
+      'Finished reading the M2 and M3 architecture.',
     );
     await tester.tap(find.text('Study'));
     await tester.pump();
@@ -60,28 +69,61 @@ void main() {
     await tester.tap(find.text('Save Entry'));
     await tester.pumpAndSettle();
 
-    // Switch to Journal tab and confirm the entry is loaded from DB.
+    // Verify entry appears in Journal.
     await tester.tap(find.text('Journal'));
     await tester.pumpAndSettle();
-
     expect(find.text('1 entry saved locally'), findsOneWidget);
-    expect(find.text('Finished reading the M1 architecture.'), findsOneWidget);
-    expect(find.text('Study'), findsOneWidget);
+    expect(
+      find.text('Finished reading the M2 and M3 architecture.'),
+      findsOneWidget,
+    );
+
+    // Verify Analysis reflects the saved entry.
+    await tester.tap(find.text('Analysis'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Entries & captures over time'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Entries & captures over time'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Most used: Study'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Most used: Study'), findsOneWidget);
+
+    // Verify Workout logs a session and displays it in history.
+    await tester.tap(find.text('Workout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log a workout'), findsOneWidget);
+    await tester.tap(find.text('Log a workout'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Push-up ladder');
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Workout'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Push-up ladder'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Push-up ladder'), findsOneWidget);
 
     // Open Settings and switch theme to Dark, confirming persistence.
     await tester.tap(find.byTooltip('Settings & appearance'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Appearance'), findsOneWidget);
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(themeStore.mode, ThemeMode.dark);
-
-    // Verify MaterialApp switched to dark themeMode.
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.themeMode, ThemeMode.dark);
 
-    // Unmount widget tree and flush Drift's zero-duration stream cleanup timer.
+    // Flush Drift's zero-duration stream cleanup timer.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
@@ -102,12 +144,4 @@ void main() {
     expect(find.text('Unlock my space'), findsOneWidget);
     expect(find.text('Private · On-device encrypted'), findsOneWidget);
   });
-}
-
-class _LockedAuth implements AuthProvider {
-  @override
-  Future<AuthOutcome> authenticate() async => const AuthOutcome(
-        status: AuthStatus.cancelled,
-        message: 'Tap Unlock to try again.',
-      );
 }

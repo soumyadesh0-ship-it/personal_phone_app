@@ -142,6 +142,52 @@ class EntriesRepository {
     );
   }
 
+  /// Updates an existing entry while preserving its UUID, timestamp, and type.
+  Future<EntryItem> updateEntry({
+    required EntryItem existing,
+    required String transcript,
+    List<String> tags = const [],
+    List<String> people = const [],
+    bool aiAllowed = false,
+  }) async {
+    final cleanTranscript = transcript.trim();
+    if (cleanTranscript.isEmpty) {
+      throw ArgumentError('Entry text cannot be empty.');
+    }
+
+    final cleanTags = tags
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    final cleanPeople = people
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+
+    await (_db.update(_db.entries)..where((t) => t.id.equals(existing.id)))
+        .write(
+      EntriesCompanion(
+        transcript: Value(cleanTranscript),
+        tags: Value(jsonEncode(cleanTags)),
+        people: Value(jsonEncode(cleanPeople)),
+        aiAllowed: Value(aiAllowed),
+      ),
+    );
+
+    return EntryItem(
+      id: existing.id,
+      createdAt: existing.createdAt,
+      type: existing.type,
+      mediaPath: existing.mediaPath,
+      transcript: cleanTranscript,
+      tags: cleanTags,
+      people: cleanPeople,
+      aiAllowed: aiAllowed,
+    );
+  }
+
   /// Permanently deletes the entry with [id]. Returns the number of rows removed.
   Future<int> deleteEntry(String id) {
     return (_db.delete(_db.entries)..where((t) => t.id.equals(id))).go();

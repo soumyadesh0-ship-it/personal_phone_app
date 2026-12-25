@@ -157,10 +157,41 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 24),
+                Text('App Info', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                PlayfulCard(
+                  color: palette.card,
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      _PrivacyRow(
+                        icon: Icons.apps_rounded,
+                        label: 'App',
+                        value: 'Personal Phone App v1.0.0',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.offline_pin_outlined,
+                        label: 'Mode',
+                        value: 'Offline-first · No cloud accounts',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.layers_outlined,
+                        label: 'Milestones',
+                        value: 'M1 + M2 + M3 active',
+                        iconColor: palette.ink,
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 20),
                 Center(
                   child: Text(
-                    'Personal Phone App · M1 Foundation',
+                    'Personal Phone App · Private & Local',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: palette.inkMuted,
                     ),

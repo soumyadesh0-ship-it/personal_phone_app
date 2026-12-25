@@ -61,6 +61,26 @@ class AppPalette {
     }
   }
 
+  /// Returns a consistent accent colour for each workout activity type.
+  static Color colorForWorkoutType(String activityType) {
+    switch (activityType) {
+      case 'Strength':
+        return coral;
+      case 'Cardio':
+        return skyBlue;
+      case 'Flexibility':
+        return pink;
+      case 'Mobility':
+        return lavender;
+      case 'Sports':
+        return yellow;
+      case 'Walk':
+        return lime;
+      default:
+        return lavender;
+    }
+  }
+
   /// Ink colour that maintains high contrast on top of solid pastel accents.
   static const Color onAccent = charcoal;
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_shell.dart';
 import 'core/database/app_database.dart';
 import 'core/database/entries_repository.dart';
+import 'core/database/workouts_repository.dart';
 import 'core/lock/biometric_auth_service.dart';
 import 'core/lock/lock_controller.dart';
 import 'core/lock/lock_screen.dart';
@@ -35,6 +36,7 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
   late final ThemeController _themeController;
   AppDatabase? _database;
   EntriesRepository? _repository;
+  WorkoutsRepository? _workoutsRepository;
   String? _startupError;
   bool _isOpeningDb = false;
 
@@ -102,6 +104,7 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
       setState(() {
         _database = db;
         _repository = EntriesRepository(db);
+        _workoutsRepository = WorkoutsRepository(db);
         _isOpeningDb = false;
       });
     } catch (e) {
@@ -138,12 +141,14 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     }
 
     final repository = _repository;
-    if (repository == null) {
+    final workoutsRepository = _workoutsRepository;
+    if (repository == null || workoutsRepository == null) {
       return const _OpeningStorageScreen();
     }
 
     return AppShell(
       repository: repository,
+      workoutsRepository: workoutsRepository,
       themeController: _themeController,
       onLockNow: _lockController.lockNow,
     );

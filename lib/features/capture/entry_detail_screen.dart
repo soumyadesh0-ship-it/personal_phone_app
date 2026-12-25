@@ -5,8 +5,9 @@ import '../../core/database/entries_repository.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
+import 'edit_entry_screen.dart';
 
-/// Full reading view for a single entry, with rounded delete confirmation.
+/// Full reading view for a single entry, with editing and delete confirmation.
 class EntryDetailScreen extends StatefulWidget {
   const EntryDetailScreen({
     super.key,
@@ -23,7 +24,31 @@ class EntryDetailScreen extends StatefulWidget {
 
 class _EntryDetailScreenState extends State<EntryDetailScreen> {
   static final DateFormat _dateFormat = DateFormat('EEEE, d MMM yyyy · h:mm a');
+  late EntryItem _entry;
   bool _isDeleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _entry = widget.entry;
+  }
+
+  Future<void> _editEntry() async {
+    final updated = await Navigator.of(context).push<EntryItem>(
+      PlayfulPageRoute<EntryItem>(
+        builder: (_) => EditEntryScreen(
+          entry: _entry,
+          repository: widget.repository,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() => _entry = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Entry updated.')),
+      );
+    }
+  }
 
   Future<void> _confirmAndDelete() async {
     final confirmed = await showDialog<bool>(
@@ -65,7 +90,7 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
 
     setState(() => _isDeleting = true);
     try {
-      await widget.repository.deleteEntry(widget.entry.id);
+      await widget.repository.deleteEntry(_entry.id);
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -84,7 +109,7 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = AppColors.of(context);
-    final entry = widget.entry;
+    final entry = _entry;
     final primaryTag = entry.tags.isNotEmpty ? entry.tags.first : null;
     final accent = primaryTag != null
         ? AppPalette.colorForTag(primaryTag)
@@ -99,6 +124,29 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
         ),
         actions: [
+          Tooltip(
+            message: 'Edit entry',
+            child: Material(
+              color: palette.card,
+              shape: CircleBorder(
+                side: BorderSide(color: palette.border, width: 1.2),
+              ),
+              child: InkWell(
+                onTap: _isDeleting ? null : _editEntry,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: palette.ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Tooltip(
@@ -135,7 +183,6 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Accent header card with geometric buddy
               PlayfulCard(
                 color: accent,
                 borderColor: AppPalette.charcoal.withValues(alpha: 0.16),
@@ -177,7 +224,6 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              // Reading card
               PlayfulCard(
                 padding: const EdgeInsets.all(20),
                 child: SizedBox(

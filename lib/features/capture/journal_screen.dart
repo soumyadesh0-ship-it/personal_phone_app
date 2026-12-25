@@ -7,8 +7,9 @@ import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
 import 'entry_detail_screen.dart';
 
-/// Displays real entries loaded directly from the encrypted Drift database.
-class JournalScreen extends StatelessWidget {
+/// Displays real entries loaded directly from the encrypted Drift database,
+/// with local search and tag filtering.
+class JournalScreen extends StatefulWidget {
   const JournalScreen({
     super.key,
     required this.repository,
@@ -16,7 +17,39 @@ class JournalScreen extends StatelessWidget {
 
   final EntriesRepository repository;
 
+  @override
+  State<JournalScreen> createState() => _JournalScreenState();
+}
+
+class _JournalScreenState extends State<JournalScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+  String? _selectedTag;
+
   static final DateFormat _dateFormat = DateFormat('d MMM yyyy · h:mm a');
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<EntryItem> _filter(List<EntryItem> all) {
+    final query = _searchQuery.trim().toLowerCase();
+    return all.where((entry) {
+      if (_selectedTag != null && !entry.tags.contains(_selectedTag)) {
+        return false;
+      }
+      if (query.isNotEmpty) {
+        final inText = entry.transcript.toLowerCase().contains(query);
+        final inTags = entry.tags.any((t) => t.toLowerCase().contains(query));
+        final inPeople =
+            entry.people.any((p) => p.toLowerCase().contains(query));
+        return inText || inTags || inPeople;
+      }
+      return true;
+    }).toList(growable: false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +57,7 @@ class JournalScreen extends StatelessWidget {
     final palette = AppColors.of(context);
 
     return StreamBuilder<List<EntryItem>>(
-      stream: repository.watchAllEntries(),
+      stream: widget.repository.watchAllEntries(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return Center(
@@ -59,49 +92,173 @@ class JournalScreen extends StatelessWidget {
           );
         }
 
-        final entries = snapshot.data!;
-        if (entries.isEmpty) {
+        final allEntries = snapshot.data!;
+        if (allEntries.isEmpty) {
           return _EmptyJournalState();
         }
 
-        // Count real tags from saved entries for the playful summary dots.
+        final filtered = _filter(allEntries);
+
+        // Count real tags from all saved entries for the summary banner.
         final tagCounts = <String, int>{};
-        for (final entry in entries) {
+        for (final entry in allEntries) {
           for (final tag in entry.tags) {
             tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
           }
         }
 
-        return ListView.separated(
+        return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-          itemCount: entries.length + 1,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return _JournalSummaryBanner(
-                totalCount: entries.length,
-                tagCounts: tagCounts,
-              );
-            }
-
-            final entry = entries[index - 1];
-            return _EntryCard(
-              entry: entry,
-              formattedDate: _dateFormat.format(entry.createdAt.toLocal()),
-              onTap: () {
-                Navigator.of(context).push(
-                  PlayfulPageRoute<void>(
-                    builder: (_) => EntryDetailScreen(
-                      entry: entry,
-                      repository: repository,
+          children: [
+            _JournalSummaryBanner(
+              totalCount: allEntries.length,
+              tagCounts: tagCounts,
+            ),
+            const SizedBox(height: 14),
+            // Search input
+            TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              decoration: InputDecoration(
+                hintText: 'Search entries, tags, or people...',
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: palette.inkMuted,
+                ),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            // Tag filter pills
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _AllFilterPill(
+                    selected: _selectedTag == null,
+                    onTap: () => setState(() => _selectedTag = null),
+                  ),
+                  for (final tag in kAllowedEntryTags) ...[
+                    const SizedBox(width: 8),
+                    TagPill(
+                      label: tag,
+                      selected: _selectedTag == tag,
+                      compact: true,
+                      onTap: () {
+                        setState(() {
+                          _selectedTag = _selectedTag == tag ? null : tag;
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (filtered.isEmpty)
+              PlayfulCard(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    const MoodCharacter(
+                      kind: CharacterKind.curiousArch,
+                      size: 48,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'No matching entries',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Try a different search word or clear the tag filter.',
+                      style: theme.textTheme.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              if (_searchQuery.isNotEmpty || _selectedTag != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Showing ${filtered.length} of ${allEntries.length}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: palette.inkMuted,
                     ),
                   ),
-                );
-              },
-            );
-          },
+                ),
+              for (final entry in filtered) ...[
+                _EntryCard(
+                  entry: entry,
+                  formattedDate: _dateFormat.format(entry.createdAt.toLocal()),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      PlayfulPageRoute<void>(
+                        builder: (_) => EntryDetailScreen(
+                          entry: entry,
+                          repository: widget.repository,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+            ],
+          ],
         );
       },
+    );
+  }
+}
+
+class _AllFilterPill extends StatelessWidget {
+  const _AllFilterPill({required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const StadiumBorder(),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: ShapeDecoration(
+            color: selected ? AppPalette.charcoal : palette.card,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: selected ? AppPalette.charcoal : palette.border,
+                width: 1.2,
+              ),
+            ),
+          ),
+          child: Text(
+            'All',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? AppPalette.cream : palette.ink,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -121,7 +278,6 @@ class _JournalSummaryBanner extends StatelessWidget {
     final label = totalCount == 1 ? 'entry' : 'entries';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: AppPalette.lime,
         borderRadius: BorderRadius.circular(26),
@@ -349,10 +505,7 @@ class _EntryCard extends StatelessWidget {
                     runSpacing: 6,
                     children: [
                       for (final tag in entry.tags)
-                        TagPill(
-                          label: tag,
-                          compact: true,
-                        ),
+                        TagPill(label: tag, compact: true),
                     ],
                   ),
                 ],
