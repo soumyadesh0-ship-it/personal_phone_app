@@ -2,8 +2,11 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/entries_repository.dart';
+import '../../core/theme/app_palette.dart';
+import '../../core/widgets/mood_character.dart';
+import '../../core/widgets/playful_widgets.dart';
 
-/// Full reading view for a single entry, with permanent delete confirmation.
+/// Full reading view for a single entry, with rounded delete confirmation.
 class EntryDetailScreen extends StatefulWidget {
   const EntryDetailScreen({
     super.key,
@@ -26,7 +29,17 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete entry?'),
+        title: Row(
+          children: [
+            const MoodCharacter(
+              kind: CharacterKind.focusedTriangle,
+              size: 30,
+              color: AppPalette.coral,
+            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('Delete entry?')),
+          ],
+        ),
         content: const Text(
           'This removes the entry permanently from your encrypted local database.',
         ),
@@ -36,6 +49,11 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(96, 44),
+              backgroundColor: AppPalette.coral,
+              foregroundColor: AppPalette.charcoal,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Delete'),
           ),
@@ -51,19 +69,13 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Entry deleted.'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        const SnackBar(content: Text('Entry deleted.')),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isDeleting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not delete entry: $e'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text('Could not delete entry: $e')),
       );
     }
   }
@@ -71,102 +83,193 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final palette = AppColors.of(context);
     final entry = widget.entry;
+    final primaryTag = entry.tags.isNotEmpty ? entry.tags.first : null;
+    final accent = primaryTag != null
+        ? AppPalette.colorForTag(primaryTag)
+        : AppPalette.lavender;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Entry'),
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_rounded),
+        ),
         actions: [
-          IconButton(
-            onPressed: _isDeleting ? null : _confirmAndDelete,
-            tooltip: 'Delete entry',
-            icon: const Icon(Icons.delete_outline_rounded),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _dateFormat.format(entry.createdAt.toLocal()),
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: SelectableText(
-                    entry.transcript,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Tooltip(
+              message: 'Delete entry',
+              child: Material(
+                color: AppPalette.softTint(AppPalette.coral, theme.brightness),
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: AppPalette.coral.withValues(alpha: 0.5),
+                    width: 1.2,
+                  ),
+                ),
+                child: InkWell(
+                  onTap: _isDeleting ? null : _confirmAndDelete,
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 20,
+                      color: palette.ink,
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-            if (entry.tags.isNotEmpty) ...[
-              Text('Tags', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final tag in entry.tags)
-                    Chip(label: Text(tag)),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (entry.people.isNotEmpty) ...[
-              Text(
-                'People (local only)',
-                style: theme.textTheme.labelLarge,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final person in entry.people)
-                    Chip(
-                      avatar: const Icon(Icons.person_outline_rounded, size: 16),
-                      label: Text(person),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Accent header card with geometric buddy
+              PlayfulCard(
+                color: accent,
+                borderColor: AppPalette.charcoal.withValues(alpha: 0.16),
+                padding: const EdgeInsets.all(18),
+                child: Row(
                   children: [
-                    _MetaRow(
-                      label: 'Type',
-                      value: entry.type,
+                    MoodCharacter(
+                      kind: characterForTag(primaryTag),
+                      size: 48,
+                      color: Colors.white.withValues(alpha: 0.6),
                     ),
-                    const SizedBox(height: 6),
-                    _MetaRow(
-                      label: 'AI permission',
-                      value: entry.aiAllowed ? 'Allowed on request' : 'Local only',
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.type.toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: AppPalette.charcoal,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            _dateFormat.format(entry.createdAt.toLocal()),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppPalette.charcoal,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    _MetaRow(
-                      label: 'ID',
-                      value: entry.id,
-                    ),
+                    const SparkleDoodle(size: 18, color: AppPalette.charcoal),
                   ],
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 16),
+              // Reading card
+              PlayfulCard(
+                padding: const EdgeInsets.all(20),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SelectableText(
+                    entry.transcript,
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              if (entry.tags.isNotEmpty) ...[
+                Text('Tags', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final tag in entry.tags)
+                      TagPill(label: tag, showCharacter: true),
+                  ],
+                ),
+                const SizedBox(height: 18),
+              ],
+              if (entry.people.isNotEmpty) ...[
+                Text('People (local only)', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final person in entry.people)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: ShapeDecoration(
+                          color: AppPalette.softTint(
+                            AppPalette.skyBlue,
+                            theme.brightness,
+                          ),
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: AppPalette.skyBlue.withValues(alpha: 0.45),
+                              width: 1.2,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.person_outline_rounded,
+                              size: 16,
+                              color: palette.ink,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              person,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: palette.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+              ],
+              PlayfulCard(
+                color: palette.cardSoft,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _MetaRow(label: 'Type', value: entry.type),
+                    const SizedBox(height: 8),
+                    _MetaRow(
+                      label: 'AI permission',
+                      value: entry.aiAllowed
+                          ? 'Allowed on request'
+                          : 'Local only',
+                    ),
+                    const SizedBox(height: 8),
+                    _MetaRow(label: 'ID', value: entry.id),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -182,7 +285,7 @@ class _MetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final palette = AppColors.of(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,16 +294,15 @@ class _MetaRow extends StatelessWidget {
           width: 108,
           child: Text(
             label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: theme.textTheme.bodySmall?.copyWith(color: palette.inkMuted),
           ),
         ),
         Expanded(
           child: Text(
             value,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w500,
+              color: palette.ink,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),

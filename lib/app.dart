@@ -6,7 +6,11 @@ import 'core/database/entries_repository.dart';
 import 'core/lock/biometric_auth_service.dart';
 import 'core/lock/lock_controller.dart';
 import 'core/lock/lock_screen.dart';
+import 'core/theme/app_palette.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
+import 'core/widgets/mood_character.dart';
+import 'core/widgets/playful_widgets.dart';
 
 /// Root widget coordinating theming, lock lifecycle, and encrypted DB startup.
 class PersonalPhoneApp extends StatefulWidget {
@@ -14,10 +18,12 @@ class PersonalPhoneApp extends StatefulWidget {
     super.key,
     this.authProvider,
     this.databaseOpener,
+    this.themeStore,
   });
 
   final AuthProvider? authProvider;
   final Future<AppDatabase> Function()? databaseOpener;
+  final ThemePreferenceStore? themeStore;
 
   @override
   State<PersonalPhoneApp> createState() => _PersonalPhoneAppState();
@@ -26,6 +32,7 @@ class PersonalPhoneApp extends StatefulWidget {
 class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     with WidgetsBindingObserver {
   late final LockController _lockController;
+  late final ThemeController _themeController;
   AppDatabase? _database;
   EntriesRepository? _repository;
   String? _startupError;
@@ -35,6 +42,10 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _themeController = ThemeController(store: widget.themeStore)
+      ..addListener(_onThemeChanged);
+    _themeController.loadPreference();
+
     _lockController = LockController(
       authProvider: widget.authProvider ?? BiometricAuthService(),
     )..addListener(_onLockStateChanged);
@@ -47,6 +58,9 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _themeController
+      ..removeListener(_onThemeChanged)
+      ..dispose();
     _lockController
       ..removeListener(_onLockStateChanged)
       ..dispose();
@@ -57,6 +71,11 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lockController.handleLifecycleState(state);
+  }
+
+  void _onThemeChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _onLockStateChanged() {
@@ -99,9 +118,9 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     return MaterialApp(
       title: 'Personal Phone App',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: _themeController.themeMode,
       home: _buildHome(),
     );
   }
@@ -120,23 +139,55 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
 
     final repository = _repository;
     if (repository == null) {
-      return const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Opening encrypted storage...'),
-            ],
-          ),
-        ),
-      );
+      return const _OpeningStorageScreen();
     }
 
     return AppShell(
       repository: repository,
+      themeController: _themeController,
       onLockNow: _lockController.lockNow,
+    );
+  }
+}
+
+class _OpeningStorageScreen extends StatelessWidget {
+  const _OpeningStorageScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppColors.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.canvas,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MoodCharacter(
+                kind: CharacterKind.calmSquircle,
+                size: 74,
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Opening encrypted storage...',
+                style: theme.textTheme.titleMedium,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -153,41 +204,52 @@ class _StartupErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = AppColors.of(context);
+
     return Scaffold(
+      backgroundColor: palette.canvas,
       body: SafeArea(
         child: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  size: 44,
-                  color: theme.colorScheme.error,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: PlayfulCard(
+                color: AppPalette.softTint(AppPalette.coral, theme.brightness),
+                borderColor: AppPalette.coral,
+                padding: const EdgeInsets.all(24),
+                radius: 28,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const MoodCharacter(
+                      kind: CharacterKind.focusedTriangle,
+                      size: 68,
+                      color: AppPalette.coral,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Encrypted storage could not be opened',
+                      style: theme.textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      error,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: palette.inkMuted,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    PillActionButton(
+                      label: 'Try again',
+                      icon: Icons.refresh_rounded,
+                      onPressed: onRetry,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  'Encrypted storage could not be opened',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  error,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: onRetry,
-                  child: const Text('Retry'),
-                ),
-              ],
+              ),
             ),
           ),
         ),

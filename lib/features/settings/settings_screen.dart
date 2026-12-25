@@ -1,0 +1,316 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_palette.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../core/widgets/mood_character.dart';
+import '../../core/widgets/playful_widgets.dart';
+
+/// M1 Settings screen focused on Appearance (Light / Dark / System Default)
+/// and read-only privacy facts.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({
+    super.key,
+    required this.themeController,
+  });
+
+  final ThemeController themeController;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppColors.of(context);
+    final brightness = theme.brightness;
+
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) {
+        final active = themeController.themeMode;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Settings'),
+            leading: IconButton(
+              onPressed: () => Navigator.of(context).pop(),
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              children: [
+                // Header card with peeking expressive buddy
+                PlayfulCard(
+                  color: AppPalette.lavender,
+                  borderColor: AppPalette.charcoal.withValues(alpha: 0.2),
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Make it yours',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: AppPalette.charcoal,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Pick a look that feels right. Your choice saves automatically.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: AppPalette.charcoal.withValues(alpha: 0.8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const MoodCharacter(
+                        kind: CharacterKind.energizedCrown,
+                        size: 56,
+                        color: AppPalette.yellow,
+                        tilt: 0.1,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text('Appearance', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                _AppearanceOptionCard(
+                  title: 'Light',
+                  subtitle: 'Warm cream canvas & bright pastel cards',
+                  selected: active == ThemeMode.light,
+                  previewLeft: AppPalette.cream,
+                  previewRight: AppPalette.lime,
+                  character: CharacterKind.happyCircle,
+                  characterColor: AppPalette.yellow,
+                  onTap: () => themeController.setThemeMode(ThemeMode.light),
+                ),
+                const SizedBox(height: 12),
+                _AppearanceOptionCard(
+                  title: 'Dark',
+                  subtitle: 'Deep charcoal canvas & crisp high-contrast accents',
+                  selected: active == ThemeMode.dark,
+                  previewLeft: AppPalette.darkBackground,
+                  previewRight: AppPalette.darkCard,
+                  character: CharacterKind.calmSquircle,
+                  characterColor: AppPalette.lavender,
+                  onTap: () => themeController.setThemeMode(ThemeMode.dark),
+                ),
+                const SizedBox(height: 12),
+                _AppearanceOptionCard(
+                  title: 'System Default',
+                  subtitle: 'Follow your phone\'s light or dark setting',
+                  selected: active == ThemeMode.system,
+                  previewLeft: AppPalette.cream,
+                  previewRight: AppPalette.darkBackground,
+                  character: CharacterKind.curiousArch,
+                  characterColor: AppPalette.skyBlue,
+                  onTap: () => themeController.setThemeMode(ThemeMode.system),
+                ),
+                const SizedBox(height: 28),
+                Text('Privacy & Security', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                PlayfulCard(
+                  color: AppPalette.softTint(AppPalette.skyBlue, brightness),
+                  borderColor: AppPalette.skyBlue.withValues(alpha: 0.45),
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      _PrivacyRow(
+                        icon: Icons.enhanced_encryption_rounded,
+                        label: 'Database encryption',
+                        value: 'SQLite3MultipleCiphers (active)',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.key_rounded,
+                        label: 'Key storage',
+                        value: 'Android Keystore-backed',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.timer_outlined,
+                        label: 'Auto-lock',
+                        value: 'After 60s in background',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.cloud_off_rounded,
+                        label: 'Android auto-backup',
+                        value: 'Disabled by default',
+                        iconColor: palette.ink,
+                      ),
+                      const SizedBox(height: 12),
+                      _PrivacyRow(
+                        icon: Icons.palette_outlined,
+                        label: 'Theme storage',
+                        value: 'Saved separately from journal data',
+                        iconColor: palette.ink,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Center(
+                  child: Text(
+                    'Personal Phone App · M1 Foundation',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: palette.inkMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AppearanceOptionCard extends StatelessWidget {
+  const _AppearanceOptionCard({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.previewLeft,
+    required this.previewRight,
+    required this.character,
+    required this.characterColor,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final Color previewLeft;
+  final Color previewRight;
+  final CharacterKind character;
+  final Color characterColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppColors.of(context);
+
+    return PlayfulCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(14),
+      borderColor: selected ? AppPalette.lime : palette.border,
+      color: selected
+          ? AppPalette.softTint(AppPalette.lime, theme.brightness)
+          : palette.card,
+      child: Row(
+        children: [
+          // Mini dual-swatch theme preview tile
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border, width: 1.2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: ColoredBox(color: previewLeft)),
+                    Expanded(child: ColoredBox(color: previewRight)),
+                  ],
+                ),
+                Center(
+                  child: MoodCharacter(
+                    kind: character,
+                    size: 32,
+                    color: characterColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text(subtitle, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: selected ? AppPalette.lime : Colors.transparent,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? AppPalette.charcoal : palette.border,
+                width: 1.8,
+              ),
+            ),
+            child: selected
+                ? const Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: AppPalette.charcoal,
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrivacyRow extends StatelessWidget {
+  const _PrivacyRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.iconColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = AppColors.of(context);
+
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(color: palette.inkMuted),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: theme.textTheme.labelMedium?.copyWith(color: palette.ink),
+          ),
+        ),
+      ],
+    );
+  }
+}
