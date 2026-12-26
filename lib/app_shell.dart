@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/database/entries_repository.dart';
+import 'core/database/app_database.dart';
 import 'core/database/workouts_repository.dart';
 import 'core/theme/app_palette.dart';
 import 'core/theme/theme_controller.dart';
@@ -18,12 +19,14 @@ import 'features/workout/workout_screen.dart';
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
+    required this.database,
     required this.repository,
     required this.workoutsRepository,
     required this.themeController,
     required this.onLockNow,
   });
 
+  final AppDatabase database;
   final EntriesRepository repository;
   final WorkoutsRepository workoutsRepository;
   final ThemeController themeController;
@@ -63,29 +66,30 @@ class _AppShellState extends State<AppShell> {
     final palette = AppColors.of(context);
     final body = switch (_selectedIndex) {
       0 => TodayScreen(
-          key: const ValueKey('tab-today'),
-          entriesRepository: widget.repository,
-          workoutsRepository: widget.workoutsRepository,
-          onNavigateTab: _selectTab,
-          onOpenSettings: _openSettings,
-        ),
+        key: const ValueKey('tab-today'),
+        database: widget.database,
+        entriesRepository: widget.repository,
+        workoutsRepository: widget.workoutsRepository,
+        onNavigateTab: _selectTab,
+      ),
       1 => CaptureScreen(
-          key: const ValueKey('tab-capture'),
-          repository: widget.repository,
-        ),
+        key: const ValueKey('tab-capture'),
+        repository: widget.repository,
+      ),
       2 => JournalScreen(
-          key: const ValueKey('tab-journal'),
-          repository: widget.repository,
-        ),
+        key: const ValueKey('tab-journal'),
+        repository: widget.repository,
+      ),
       3 => AnalysisScreen(
-          key: const ValueKey('tab-analysis'),
-          entriesRepository: widget.repository,
-          workoutsRepository: widget.workoutsRepository,
-        ),
+        key: const ValueKey('tab-analysis'),
+        entriesRepository: widget.repository,
+        workoutsRepository: widget.workoutsRepository,
+      ),
       4 => WorkoutScreen(
-          key: const ValueKey('tab-workout'),
-          repository: widget.workoutsRepository,
-        ),
+        key: const ValueKey('tab-workout'),
+        database: widget.database,
+        repository: widget.workoutsRepository,
+      ),
       _ => const SizedBox.shrink(),
     };
 

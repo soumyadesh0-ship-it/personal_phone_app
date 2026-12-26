@@ -2,6 +2,8 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/database/app_database.dart';
+
 import '../../core/database/workouts_repository.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
@@ -9,6 +11,7 @@ import '../../core/widgets/playful_widgets.dart';
 import 'workout_detail_screen.dart';
 import 'workout_form_screen.dart';
 import 'workout_stats_service.dart';
+import 'guided_workout_screen.dart';
 
 enum _WorkoutSort { newest, oldest, longest }
 
@@ -17,9 +20,11 @@ enum _WorkoutSort { newest, oldest, longest }
 class WorkoutScreen extends StatefulWidget {
   const WorkoutScreen({
     super.key,
+    required this.database,
     required this.repository,
   });
 
+  final AppDatabase database;
   final WorkoutsRepository repository;
 
   @override
@@ -39,9 +44,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       ),
     );
     if (created != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved "${created.name}".')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Saved "${created.name}".')));
     }
   }
 
@@ -163,6 +167,19 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               label: 'Log a workout',
               icon: Icons.add_rounded,
               onPressed: _openCreateForm,
+            ),
+            const SizedBox(height: 8),
+            PillActionButton(
+              label: 'Start a guided routine',
+              icon: Icons.checklist_rounded,
+              onPressed: () => Navigator.of(context).push(
+                PlayfulPageRoute<void>(
+                  builder: (_) => GuidedWorkoutsScreen(
+                    database: widget.database,
+                    workoutsRepository: widget.repository,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 18),
 
@@ -347,8 +364,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         accent: AppPalette.colorForWorkoutType(type),
                         onTap: () {
                           setState(() {
-                            _activityFilter =
-                                _activityFilter == type ? null : type;
+                            _activityFilter = _activityFilter == type
+                                ? null
+                                : type;
                           });
                         },
                       ),
@@ -371,8 +389,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 for (final workout in history) ...[
                   _WorkoutHistoryCard(
                     workout: workout,
-                    formattedDate:
-                        _dateFormat.format(workout.workoutDate.toLocal()),
+                    formattedDate: _dateFormat.format(
+                      workout.workoutDate.toLocal(),
+                    ),
                     onTap: () {
                       Navigator.of(context).push(
                         PlayfulPageRoute<void>(
@@ -454,8 +473,10 @@ class _MonthlyTrendCard extends StatelessWidget {
         children: [
           Text('Monthly activity trend', style: theme.textTheme.titleMedium),
           const SizedBox(height: 2),
-          Text('Total minutes over the last 4 months',
-              style: theme.textTheme.bodySmall),
+          Text(
+            'Total minutes over the last 4 months',
+            style: theme.textTheme.bodySmall,
+          ),
           const SizedBox(height: 16),
           SizedBox(
             height: 150,

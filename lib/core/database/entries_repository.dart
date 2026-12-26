@@ -142,6 +142,34 @@ class EntriesRepository {
     );
   }
 
+  /// Saves a local voice note without uploading or moving its app-private file.
+  Future<EntryItem> addAudioEntry({
+    required String transcript,
+    required String mediaPath,
+    List<String> tags = const [],
+    List<String> people = const [],
+    DateTime? createdAt,
+  }) async {
+    final cleanTranscript = transcript.trim().isEmpty
+        ? 'Voice note'
+        : transcript.trim();
+    final id = _uuid.v4();
+    final timestamp = createdAt ?? DateTime.now();
+    final cleanTags = tags.map((tag) => tag.trim()).where((tag) => tag.isNotEmpty).toSet().toList();
+    final cleanPeople = people.map((name) => name.trim()).where((name) => name.isNotEmpty).toSet().toList();
+    await _db.into(_db.entries).insert(EntriesCompanion.insert(
+      id: id,
+      createdAt: timestamp,
+      type: 'audio',
+      mediaPath: Value(mediaPath),
+      transcript: cleanTranscript,
+      tags: jsonEncode(cleanTags),
+      people: jsonEncode(cleanPeople),
+      aiAllowed: const Value(false),
+    ));
+    return EntryItem(id: id, createdAt: timestamp, type: 'audio', mediaPath: mediaPath, transcript: cleanTranscript, tags: cleanTags, people: cleanPeople, aiAllowed: false);
+  }
+
   /// Updates an existing entry while preserving its UUID, timestamp, and type.
   Future<EntryItem> updateEntry({
     required EntryItem existing,

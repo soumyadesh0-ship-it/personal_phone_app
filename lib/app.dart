@@ -134,10 +134,7 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     }
 
     if (_startupError != null) {
-      return _StartupErrorScreen(
-        error: _startupError!,
-        onRetry: _openDatabase,
-      );
+      return _StartupErrorScreen(error: _startupError!, onRetry: _openDatabase);
     }
 
     final repository = _repository;
@@ -147,6 +144,7 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     }
 
     return AppShell(
+      database: _database!,
       repository: repository,
       workoutsRepository: workoutsRepository,
       themeController: _themeController,
@@ -171,10 +169,7 @@ class _OpeningStorageScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const MoodCharacter(
-                kind: CharacterKind.calmSquircle,
-                size: 74,
-              ),
+              const MoodCharacter(kind: CharacterKind.calmSquircle, size: 74),
               const SizedBox(height: 20),
               SizedBox(
                 width: 28,
@@ -198,10 +193,7 @@ class _OpeningStorageScreen extends StatelessWidget {
 }
 
 class _StartupErrorScreen extends StatelessWidget {
-  const _StartupErrorScreen({
-    required this.error,
-    required this.onRetry,
-  });
+  const _StartupErrorScreen({required this.error, required this.onRetry});
 
   final String error;
   final VoidCallback onRetry;

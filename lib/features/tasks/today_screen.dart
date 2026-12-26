@@ -2,12 +2,16 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/entries_repository.dart';
+import '../../core/database/app_database.dart';
 import '../../core/database/workouts_repository.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
-import '../capture/entry_detail_screen.dart';
 import '../workout/workout_stats_service.dart';
+import '../wellbeing/mood_tracker.dart';
+import '../wellbeing/today_screen_time.dart';
+import '../wellbeing/activities_screen.dart';
+import '../expenses/expenses_screen.dart';
 
 /// Main personal dashboard displaying real daily activity from entries and
 /// workouts, quick shortcuts, and recent captures.
@@ -15,18 +19,17 @@ class TodayScreen extends StatelessWidget {
   const TodayScreen({
     super.key,
     required this.entriesRepository,
+    required this.database,
     required this.workoutsRepository,
     required this.onNavigateTab,
-    required this.onOpenSettings,
   });
 
   final EntriesRepository entriesRepository;
+  final AppDatabase database;
   final WorkoutsRepository workoutsRepository;
   final ValueChanged<int> onNavigateTab;
-  final VoidCallback onOpenSettings;
 
   static final DateFormat _dateFormat = DateFormat('EEEE, d MMM yyyy');
-  static final DateFormat _timeFormat = DateFormat('h:mm a');
 
   String _greeting(DateTime now) {
     final hour = now.hour;
@@ -56,11 +59,10 @@ class TodayScreen extends StatelessWidget {
           builder: (context, workoutSnapshot) {
             final entries = entrySnapshot.data ?? const <EntryItem>[];
             final workouts = workoutSnapshot.data ?? const <WorkoutItem>[];
-            final entriesToday =
-                entries.where((e) => _isSameDay(e.createdAt, now)).toList();
+            final entriesToday = entries
+                .where((e) => _isSameDay(e.createdAt, now))
+                .toList();
             final workoutStats = WorkoutStats.compute(workouts, now: now);
-            final recentEntries = entries.take(3).toList(growable: false);
-            final hasAnyData = entries.isNotEmpty || workouts.isNotEmpty;
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -104,7 +106,9 @@ class TodayScreen extends StatelessWidget {
                               _dateFormat.format(now),
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: brightness == Brightness.light
-                                    ? AppPalette.charcoal.withValues(alpha: 0.72)
+                                    ? AppPalette.charcoal.withValues(
+                                        alpha: 0.72,
+                                      )
                                     : palette.inkMuted,
                               ),
                             ),
@@ -119,7 +123,8 @@ class TodayScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              entriesToday.isEmpty && workoutStats.todaySessions == 0
+                              entriesToday.isEmpty &&
+                                      workoutStats.todaySessions == 0
                                   ? 'Ready whenever you want to capture a thought or log a session.'
                                   : '${entriesToday.length} ${entriesToday.length == 1 ? 'capture' : 'captures'} · ${workoutStats.todayMinutes} min workout today',
                               style: theme.textTheme.bodySmall?.copyWith(
@@ -135,14 +140,6 @@ class TodayScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Quick Capture Pill Action
-                PillActionButton(
-                  label: 'Capture a thought',
-                  icon: Icons.edit_note_rounded,
-                  onPressed: () => onNavigateTab(1),
-                ),
-                const SizedBox(height: 18),
 
                 // Today's real overview cards (2-column)
                 Row(
@@ -215,114 +212,44 @@ class TodayScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
-
-                // Shortcuts row
-                Text('Quick shortcuts', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _ShortcutPill(
-                      icon: Icons.book_outlined,
-                      label: 'Journal',
-                      accent: AppPalette.lavender,
-                      onTap: () => onNavigateTab(2),
-                    ),
-                    _ShortcutPill(
-                      icon: Icons.bar_chart_rounded,
-                      label: 'Analysis',
-                      accent: AppPalette.skyBlue,
-                      onTap: () => onNavigateTab(3),
-                    ),
-                    _ShortcutPill(
-                      icon: Icons.fitness_center_rounded,
-                      label: 'Log workout',
-                      accent: AppPalette.coral,
-                      onTap: () => onNavigateTab(4),
-                    ),
-                    _ShortcutPill(
-                      icon: Icons.tune_rounded,
-                      label: 'Appearance',
-                      accent: AppPalette.pink,
-                      onTap: onOpenSettings,
-                    ),
-                  ],
+                const SizedBox(height: 18),
+                TodayScreenTime(
+                  database: database,
+                  entries: entries,
+                  entriesRepository: entriesRepository,
                 ),
-                const SizedBox(height: 24),
-
-                // Recent journal entries section
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Recent entries',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    if (entries.isNotEmpty)
-                      TextButton(
-                        onPressed: () => onNavigateTab(2),
-                        child: const Text('See all'),
-                      ),
-                  ],
-                ),
+                const SizedBox(height: 16),
+                ExpenseSummaryCard(database: database),
+                const SizedBox(height: 16),
+                Text('Your Space', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
+                MoodTracker(database: database),
+                const SizedBox(height: 18),
 
-                if (!hasAnyData)
-                  PlayfulCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 26,
-                    ),
-                    child: Column(
-                      children: [
-                        const CharacterCluster(scale: 0.72),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Your space is ready',
-                          style: theme.textTheme.titleMedium,
+                Text('Daily inspiration', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 10),
+                PlayfulCard(
+                  color: AppPalette.softTint(AppPalette.lavender, brightness),
+                  padding: const EdgeInsets.all(18),
+                  child: Row(
+                    children: [
+                      const MoodCharacter(
+                        kind: CharacterKind.calmSquircle,
+                        size: 38,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'A small step still moves you forward.',
+                          style: theme.textTheme.titleSmall,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Save your first thought or log a workout to see real summaries here.',
-                          style: theme.textTheme.bodySmall,
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  )
-                else if (recentEntries.isEmpty)
-                  PlayfulCard(
-                    padding: const EdgeInsets.all(18),
-                    child: Text(
-                      'No journal entries yet. Tap "Capture a thought" above to add one.',
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                else
-                  for (final entry in recentEntries) ...[
-                    _RecentEntryTile(
-                      entry: entry,
-                      timeLabel: _isSameDay(entry.createdAt, now)
-                          ? 'Today · ${_timeFormat.format(entry.createdAt.toLocal())}'
-                          : DateFormat('d MMM · h:mm a')
-                              .format(entry.createdAt.toLocal()),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          PlayfulPageRoute<void>(
-                            builder: (_) => EntryDetailScreen(
-                              entry: entry,
-                              repository: entriesRepository,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 10),
-                  ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SavedActivitySuggestions(database: database),
+                const SizedBox(height: 18),
               ],
             );
           },
@@ -385,119 +312,6 @@ class _MetricTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(color: palette.inkMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ShortcutPill extends StatelessWidget {
-  const _ShortcutPill({
-    required this.icon,
-    required this.label,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    return Material(
-      color: palette.card,
-      shape: StadiumBorder(
-        side: BorderSide(color: palette.border, width: 1.2),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 14, color: AppPalette.charcoal),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: palette.ink,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RecentEntryTile extends StatelessWidget {
-  const _RecentEntryTile({
-    required this.entry,
-    required this.timeLabel,
-    required this.onTap,
-  });
-
-  final EntryItem entry;
-  final String timeLabel;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette = AppColors.of(context);
-    final primaryTag = entry.tags.isNotEmpty ? entry.tags.first : null;
-    final accent = primaryTag != null
-        ? AppPalette.colorForTag(primaryTag)
-        : AppPalette.lavender;
-
-    return PlayfulCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MoodCharacter(
-            kind: characterForTag(primaryTag),
-            size: 36,
-            color: accent,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  timeLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: palette.inkMuted,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  entry.transcript,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ],
-            ),
           ),
         ],
       ),

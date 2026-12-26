@@ -6,6 +6,7 @@ import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
 import 'edit_entry_screen.dart';
+import 'voice_journal_service.dart';
 
 /// Full reading view for a single entry, with editing and delete confirmation.
 class EntryDetailScreen extends StatefulWidget {
@@ -26,11 +27,19 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   static final DateFormat _dateFormat = DateFormat('EEEE, d MMM yyyy · h:mm a');
   late EntryItem _entry;
   bool _isDeleting = false;
+  bool _playingAudio = false;
+  final VoiceJournalService _voice = VoiceJournalService();
 
   @override
   void initState() {
     super.initState();
     _entry = widget.entry;
+  }
+
+  @override
+  void dispose() {
+    if (_playingAudio) _voice.stopPlayback();
+    super.dispose();
   }
 
   Future<void> _editEntry() async {
@@ -228,9 +237,29 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                 padding: const EdgeInsets.all(20),
                 child: SizedBox(
                   width: double.infinity,
-                  child: SelectableText(
-                    entry.transcript,
-                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (entry.type == 'audio' && entry.mediaPath != null) ...[
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            if (_playingAudio) {
+                              await _voice.stopPlayback();
+                            } else {
+                              await _voice.play(entry.mediaPath!);
+                            }
+                            if (mounted) setState(() => _playingAudio = !_playingAudio);
+                          },
+                          icon: Icon(_playingAudio ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                          label: Text(_playingAudio ? 'Stop recording' : 'Play recording'),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      SelectableText(
+                        entry.transcript,
+                        style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+                      ),
+                    ],
                   ),
                 ),
               ),
