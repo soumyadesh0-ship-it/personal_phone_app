@@ -11,6 +11,7 @@ import 'features/analysis/analysis_screen.dart';
 import 'features/capture/capture_screen.dart';
 import 'features/capture/journal_screen.dart';
 import 'features/settings/settings_screen.dart';
+import 'features/search/global_search_screen.dart';
 import 'features/tasks/today_screen.dart';
 import 'features/workout/workout_screen.dart';
 
@@ -57,6 +58,18 @@ class _AppShellState extends State<AppShell> {
     Navigator.of(context).push(
       PlayfulPageRoute<void>(
         builder: (_) => SettingsScreen(themeController: widget.themeController),
+      ),
+    );
+  }
+
+  void _openSearch() {
+    Navigator.of(context).push(
+      PlayfulPageRoute<void>(
+        builder: (_) => GlobalSearchScreen(
+          database: widget.database,
+          entriesRepository: widget.repository,
+          workoutsRepository: widget.workoutsRepository,
+        ),
       ),
     );
   }
@@ -110,6 +123,12 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         actions: [
+          _HeaderIconButton(
+            tooltip: 'Search records',
+            icon: Icons.search_rounded,
+            onPressed: _openSearch,
+          ),
+          const SizedBox(width: 6),
           _HeaderIconButton(
             tooltip: 'Settings & appearance',
             icon: Icons.tune_rounded,

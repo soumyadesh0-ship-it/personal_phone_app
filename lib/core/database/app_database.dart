@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   static const String _dbFileName = 'personal_phone_app.sqlite';
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -39,6 +39,7 @@ class AppDatabase extends _$AppDatabase {
       await _createM4V5Tables(m);
       await _createM4V6Tables(m);
       await _createM4V7Tables(m);
+      await _createM4V8Tables(m);
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -58,6 +59,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await _createM4V7Tables(m);
+      }
+      if (from < 8) {
+        await _createM4V8Tables(m);
       }
     },
   );
@@ -229,6 +233,19 @@ class AppDatabase extends _$AppDatabase {
         started_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         session_json TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createM4V8Tables(Migrator m) async {
+    await m.database.customStatement(
+      'ALTER TABLE workout_routines ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0',
+    );
+    await m.database.customStatement('''
+      UPDATE workout_routines SET sort_order = (
+        SELECT COUNT(*) - 1 FROM workout_routines prior
+        WHERE prior.created_at < workout_routines.created_at
+          OR (prior.created_at = workout_routines.created_at AND prior.id <= workout_routines.id)
       )
     ''');
   }

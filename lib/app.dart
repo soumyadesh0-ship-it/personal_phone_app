@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_shell.dart';
+import 'features/capture/audio_storage_migration.dart';
+import 'features/capture/voice_journal_service.dart';
 import 'core/database/app_database.dart';
 import 'core/database/entries_repository.dart';
 import 'core/database/workouts_repository.dart';
@@ -97,6 +99,12 @@ class _PersonalPhoneAppState extends State<PersonalPhoneApp>
     try {
       final opener = widget.databaseOpener ?? AppDatabase.openEncrypted;
       final db = await opener();
+      if (widget.databaseOpener == null) {
+        await AudioStorageMigration(
+          EntriesRepository(db),
+          VoiceJournalService(),
+        ).migrateLegacyRecordings();
+      }
       if (!mounted) {
         await db.close();
         return;

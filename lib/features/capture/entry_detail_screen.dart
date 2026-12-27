@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/entries_repository.dart';
@@ -45,17 +46,65 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   Future<void> _editEntry() async {
     final updated = await Navigator.of(context).push<EntryItem>(
       PlayfulPageRoute<EntryItem>(
-        builder: (_) => EditEntryScreen(
-          entry: _entry,
-          repository: widget.repository,
-        ),
+        builder: (_) =>
+            EditEntryScreen(entry: _entry, repository: widget.repository),
       ),
     );
     if (updated != null && mounted) {
       setState(() => _entry = updated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Entry updated.')),
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Entry updated.')));
+    }
+  }
+
+  Future<void> _renameRecording() async {
+    if (_entry.type != 'audio' || _entry.mediaPath == null) return;
+    final name = TextEditingController();
+    final requestedName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename recording'),
+        content: TextField(
+          controller: name,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Recording name'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, name.text.trim()),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+    name.dispose();
+    if (requestedName == null || requestedName.trim().isEmpty) return;
+
+    final oldPath = _entry.mediaPath!;
+    try {
+      final newPath = await _voice.rename(oldPath, requestedName.trim());
+      if (newPath == null) throw StateError('Recording could not be renamed.');
+      final updated = await widget.repository.updateAudioPath(
+        existing: _entry,
+        mediaPath: newPath,
       );
+      await _voice.deleteFile(oldPath);
+      if (mounted) {
+        setState(() => _entry = updated);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Recording renamed.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not rename recording: $error')),
+        );
+      }
     }
   }
 
@@ -102,15 +151,13 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
       await widget.repository.deleteEntry(_entry.id);
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Entry deleted.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Entry deleted.')));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isDeleting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete entry: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not delete entry: $e')));
     }
   }
 
@@ -241,23 +288,55 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (entry.type == 'audio' && entry.mediaPath != null) ...[
+                        TextButton.icon(
+                          onPressed: _renameRecording,
+                          icon: const Icon(Icons.drive_file_rename_outline),
+                          label: const Text('Rename recording'),
+                        ),
+                        Text(
+                          p.basenameWithoutExtension(entry.mediaPath!),
+                          style: theme.textTheme.labelSmall,
+                        ),
+                        const SizedBox(height: 8),
                         FilledButton.tonalIcon(
                           onPressed: () async {
-                            if (_playingAudio) {
-                              await _voice.stopPlayback();
-                            } else {
-                              await _voice.play(entry.mediaPath!);
+                            try {
+                              if (_playingAudio) {
+                                await _voice.stopPlayback();
+                              } else {
+                                await _voice.play(entry.mediaPath!);
+                              }
+                              if (mounted) {
+                                setState(() => _playingAudio = !_playingAudio);
+                              }
+                            } catch (_) {
+                              if (!context.mounted) return;
+                              setState(() => _playingAudio = false);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'This recording is missing or could not be decrypted.',
+                                  ),
+                                ),
+                              );
                             }
-                            if (mounted) setState(() => _playingAudio = !_playingAudio);
                           },
-                          icon: Icon(_playingAudio ? Icons.stop_rounded : Icons.play_arrow_rounded),
-                          label: Text(_playingAudio ? 'Stop recording' : 'Play recording'),
+                          icon: Icon(
+                            _playingAudio
+                                ? Icons.stop_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          label: Text(
+                            _playingAudio ? 'Stop recording' : 'Play recording',
+                          ),
                         ),
                         const SizedBox(height: 12),
                       ],
                       SelectableText(
                         entry.transcript,
-                        style: theme.textTheme.bodyLarge?.copyWith(height: 1.55),
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          height: 1.55,
+                        ),
                       ),
                     ],
                   ),

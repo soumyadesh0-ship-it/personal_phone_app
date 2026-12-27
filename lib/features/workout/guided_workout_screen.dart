@@ -33,7 +33,7 @@ class _GuidedWorkoutsScreenState extends State<GuidedWorkoutsScreen> {
   Future<void> _load() async {
     final rows = await widget.database
         .customSelect(
-          'SELECT r.id,r.name,r.activity_type,COUNT(e.id) AS exercise_count FROM workout_routines r LEFT JOIN routine_exercises e ON e.routine_id=r.id GROUP BY r.id ORDER BY r.created_at',
+          'SELECT r.id,r.name,r.activity_type,r.sort_order,COUNT(e.id) AS exercise_count FROM workout_routines r LEFT JOIN routine_exercises e ON e.routine_id=r.id GROUP BY r.id ORDER BY r.sort_order,r.created_at',
         )
         .get();
     if (mounted) {
@@ -75,12 +75,13 @@ class _GuidedWorkoutsScreenState extends State<GuidedWorkoutsScreen> {
     if (result == null) return;
     if (item == null) {
       await widget.database.customStatement(
-        'INSERT INTO workout_routines(id,name,activity_type,created_at) VALUES(?,?,?,?)',
+        'INSERT INTO workout_routines(id,name,activity_type,created_at,sort_order) VALUES(?,?,?,?,?)',
         [
           const Uuid().v4(),
           result,
           'Strength',
           DateTime.now().millisecondsSinceEpoch,
+          _routines.length,
         ],
       );
     } else {
@@ -101,6 +102,23 @@ class _GuidedWorkoutsScreenState extends State<GuidedWorkoutsScreen> {
       'DELETE FROM workout_routines WHERE id=?',
       [item['id']],
     );
+    await _load();
+  }
+
+  Future<void> _moveRoutine(int index, int delta) async {
+    final target = index + delta;
+    if (target < 0 || target >= _routines.length) return;
+    final reordered = [..._routines];
+    final moved = reordered.removeAt(index);
+    reordered.insert(target, moved);
+    await widget.database.transaction(() async {
+      for (var i = 0; i < reordered.length; i++) {
+        await widget.database.customStatement(
+          'UPDATE workout_routines SET sort_order=? WHERE id=?',
+          [i, reordered[i]['id']],
+        );
+      }
+    });
     await _load();
   }
 
@@ -145,55 +163,78 @@ class _GuidedWorkoutsScreenState extends State<GuidedWorkoutsScreen> {
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        for (final routine in _routines)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: PlayfulCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+        for (
+          var routineIndex = 0;
+          routineIndex < _routines.length;
+          routineIndex++
+        )
+          Builder(
+            builder: (context) {
+              final routine = _routines[routineIndex];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: PlayfulCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          routine['name']! as String,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              routine['name']! as String,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Move routine up',
+                            onPressed: routineIndex == 0
+                                ? null
+                                : () => _moveRoutine(routineIndex, -1),
+                            icon: const Icon(Icons.arrow_upward_rounded),
+                          ),
+                          IconButton(
+                            tooltip: 'Move routine down',
+                            onPressed: routineIndex == _routines.length - 1
+                                ? null
+                                : () => _moveRoutine(routineIndex, 1),
+                            icon: const Icon(Icons.arrow_downward_rounded),
+                          ),
+                          IconButton(
+                            onPressed: () => _routineDialog(item: routine),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          IconButton(
+                            onPressed: () => _delete(routine),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                        ],
                       ),
-                      IconButton(
-                        onPressed: () => _routineDialog(item: routine),
-                        icon: const Icon(Icons.edit_outlined),
+                      Text(
+                        '${routine['exercise_count']} exercises · ${routine['activity_type']}',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      IconButton(
-                        onPressed: () => _delete(routine),
-                        icon: const Icon(Icons.delete_outline_rounded),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () => _openRoutine(routine),
+                            icon: const Icon(Icons.tune_rounded),
+                            label: const Text('Edit exercises'),
+                          ),
+                          FilledButton.icon(
+                            onPressed: () => _start(routine),
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            label: const Text('Start'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  Text(
-                    '${routine['exercise_count']} exercises · ${routine['activity_type']}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => _openRoutine(routine),
-                        icon: const Icon(Icons.tune_rounded),
-                        label: const Text('Edit exercises'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: () => _start(routine),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text('Start'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         if (_routines.isEmpty)
           const PlayfulCard(
@@ -325,6 +366,23 @@ class _RoutineExercisesScreenState extends State<RoutineExercisesScreen> {
     await _load();
   }
 
+  Future<void> _moveExercise(int index, int delta) async {
+    final target = index + delta;
+    if (target < 0 || target >= _exercises.length) return;
+    final reordered = [..._exercises];
+    final moved = reordered.removeAt(index);
+    reordered.insert(target, moved);
+    await widget.database.transaction(() async {
+      for (var i = 0; i < reordered.length; i++) {
+        await widget.database.customStatement(
+          'UPDATE routine_exercises SET position=? WHERE id=?',
+          [i, reordered[i]['id']],
+        );
+      }
+    });
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -336,29 +394,52 @@ class _RoutineExercisesScreenState extends State<RoutineExercisesScreen> {
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        for (final exercise in _exercises)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: PlayfulCard(
-              child: ListTile(
-                title: Text(exercise['name']! as String),
-                subtitle: Text(
-                  '${exercise['set_count']} sets · ${exercise['reps_per_set']} reps · ${exercise['suggested_seconds']} sec/set',
-                ),
-                trailing: Wrap(
-                  children: [
-                    IconButton(
-                      onPressed: () => _edit(item: exercise),
-                      icon: const Icon(Icons.edit_outlined),
+        for (
+          var exerciseIndex = 0;
+          exerciseIndex < _exercises.length;
+          exerciseIndex++
+        )
+          Builder(
+            builder: (context) {
+              final exercise = _exercises[exerciseIndex];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PlayfulCard(
+                  child: ListTile(
+                    title: Text(exercise['name']! as String),
+                    subtitle: Text(
+                      '${exercise['set_count']} sets · ${exercise['reps_per_set']} reps · ${exercise['suggested_seconds']} sec/set',
                     ),
-                    IconButton(
-                      onPressed: () => _delete(exercise),
-                      icon: const Icon(Icons.delete_outline),
+                    trailing: Wrap(
+                      children: [
+                        IconButton(
+                          tooltip: 'Move exercise up',
+                          onPressed: exerciseIndex == 0
+                              ? null
+                              : () => _moveExercise(exerciseIndex, -1),
+                          icon: const Icon(Icons.arrow_upward_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Move exercise down',
+                          onPressed: exerciseIndex == _exercises.length - 1
+                              ? null
+                              : () => _moveExercise(exerciseIndex, 1),
+                          icon: const Icon(Icons.arrow_downward_rounded),
+                        ),
+                        IconButton(
+                          onPressed: () => _edit(item: exercise),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                        IconButton(
+                          onPressed: () => _delete(exercise),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         if (_exercises.isEmpty)
           const PlayfulCard(child: Text('Add exercises to this routine.')),

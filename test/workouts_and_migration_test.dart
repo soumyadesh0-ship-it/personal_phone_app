@@ -12,7 +12,7 @@ import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
 void main() {
   test(
-    'migrates encrypted v1 database to v7 preserving existing records',
+    'migrates encrypted v1 database to v8 preserving existing records',
     () async {
       final tempDir = await Directory.systemTemp.createTemp('ppa_mig_test_');
       final dbFile = File(p.join(tempDir.path, 'legacy_v1.sqlite'));
@@ -70,6 +70,13 @@ void main() {
             'routine_exercises',
             'workout_session_drafts',
           ]),
+        );
+        final routineColumns = await db
+            .customSelect('PRAGMA table_info(workout_routines)')
+            .get();
+        expect(
+          routineColumns.map((row) => row.read<String>('name')),
+          contains('sort_order'),
         );
         final activityCount = await db
             .customSelect('SELECT COUNT(*) AS total FROM personal_activities')

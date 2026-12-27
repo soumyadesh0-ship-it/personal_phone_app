@@ -33,6 +33,23 @@ class _ActivityCalendarScreenState extends State<ActivityCalendarScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selected = DateTime.now();
   late Future<List<_ActivityEvent>> _events;
+  final Set<String> _selectedKinds = {
+    'Journal entry',
+    'Voice note',
+    'Workout',
+    'Personal activity',
+    'Mood',
+    'Expense',
+  };
+
+  static const _filterKinds = <(String, String)>[
+    ('Journal entry', 'Journal'),
+    ('Voice note', 'Voice'),
+    ('Workout', 'Workout'),
+    ('Personal activity', 'Activity'),
+    ('Mood', 'Mood'),
+    ('Expense', 'Expense'),
+  ];
 
   DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
 
@@ -263,8 +280,11 @@ class _ActivityCalendarScreenState extends State<ActivityCalendarScreen> {
     future: _events,
     builder: (context, snapshot) {
       final events = snapshot.data ?? const <_ActivityEvent>[];
-      final markedDays = events.map((event) => event.day).toSet();
-      final dayEvents = events
+      final visibleEvents = events
+          .where((event) => _selectedKinds.contains(event.kind))
+          .toList();
+      final markedDays = visibleEvents.map((event) => event.day).toSet();
+      final dayEvents = visibleEvents
           .where((event) => event.day == _day(_selected))
           .toList();
       final first = DateTime(_month.year, _month.month, 1);
@@ -406,6 +426,29 @@ class _ActivityCalendarScreenState extends State<ActivityCalendarScreen> {
                   ),
                 ),
               ),
+          const SizedBox(height: 16),
+          Text('Filter by type', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 6),
+          Material(
+            color: Colors.transparent,
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final (kind, label) in _filterKinds)
+                  FilterChip(
+                    label: Text(label),
+                    selected: _selectedKinds.contains(kind),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _selectedKinds.add(kind);
+                      } else {
+                        _selectedKinds.remove(kind);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
         ],
       );
     },

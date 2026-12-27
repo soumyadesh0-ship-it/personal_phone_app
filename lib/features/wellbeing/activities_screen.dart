@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show Variable;
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -19,6 +20,8 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   List<Map<String, Object?>> _activities = const [];
   final Map<String, int> _todaySeconds = {};
   final Map<String, int> _weekSeconds = {};
+  List<Map<String, Object?>> _completedSessions = const [];
+  Set<String> _frequentActivityIds = const {};
   bool _loading = true;
   @override
   void initState() {
@@ -33,8 +36,20 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       Duration(days: today.weekday - DateTime.monday),
     );
     final rows = await widget.database
-        .customSelect('SELECT * FROM personal_activities ORDER BY name')
+        .customSelect(
+          'SELECT * FROM personal_activities ORDER BY is_favorite DESC,name',
+        )
         .get();
+    final sessions = await widget.database.customSelect('''
+      SELECT s.id,s.activity_id,s.started_at,s.ended_at,s.duration_seconds,s.notes,a.name
+      FROM activity_sessions s LEFT JOIN personal_activities a ON a.id=s.activity_id
+      WHERE s.ended_at IS NOT NULL ORDER BY s.started_at DESC
+    ''').get();
+    final frequentRows = await widget.database.customSelect('''
+      SELECT activity_id,COUNT(*) AS session_count
+      FROM activity_sessions WHERE ended_at IS NOT NULL
+      GROUP BY activity_id ORDER BY session_count DESC LIMIT 3
+    ''').get();
     final sums = await widget.database
         .customSelect(
           '''SELECT activity_id,
@@ -52,6 +67,12 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     if (!mounted) return;
     setState(() {
       _activities = rows.map((r) => Map<String, Object?>.from(r.data)).toList();
+      _completedSessions = sessions
+          .map((row) => Map<String, Object?>.from(row.data))
+          .toList();
+      _frequentActivityIds = frequentRows
+          .map((row) => row.read<String>('activity_id'))
+          .toSet();
       _todaySeconds.clear();
       _weekSeconds.clear();
       for (final row in sums) {
@@ -64,6 +85,82 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
       }
       _loading = false;
     });
+  }
+
+  Future<void> _editSession(Map<String, Object?> session) async {
+    final duration = TextEditingController(
+      text: '${(session['duration_seconds']! as int) ~/ 60}',
+    );
+    final notes = TextEditingController(text: session['notes']! as String);
+    final result = await showDialog<(int, String)?>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit completed session'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: duration,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Minutes spent'),
+            ),
+            TextField(
+              controller: notes,
+              decoration: const InputDecoration(labelText: 'Notes'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final minutes = int.tryParse(duration.text);
+              if (minutes != null && minutes > 0) {
+                Navigator.pop(context, (minutes, notes.text.trim()));
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    duration.dispose();
+    notes.dispose();
+    if (result == null) return;
+    await widget.database.customStatement(
+      'UPDATE activity_sessions SET duration_seconds=?,notes=? WHERE id=? AND ended_at IS NOT NULL',
+      [result.$1 * 60, result.$2, session['id']],
+    );
+    await _load();
+  }
+
+  Future<void> _deleteSession(Map<String, Object?> session) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete completed session?'),
+        content: const Text('This removes the saved activity session.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.database.customStatement(
+      'DELETE FROM activity_sessions WHERE id=? AND ended_at IS NOT NULL',
+      [session['id']],
+    );
+    await _load();
   }
 
   Future<void> _createOrEdit({Map<String, Object?>? item}) async {
@@ -106,10 +203,9 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                   DropdownMenuItem(value: 'daily', child: Text('Daily')),
                   DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
                 ],
-                onChanged: (value) => setDialogState(
-                  () => period = value ?? 'daily',
-                ),
-              ],
+                onChanged: (value) =>
+                    setDialogState(() => period = value ?? 'daily'),
+              ),
             ],
           ),
           actions: [
@@ -242,12 +338,20 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                       ],
                     ),
                   )
-                else
+                else ...[
+                  if (_activities.any((item) => item['is_favorite'] == 1)) ...[
+                    Text(
+                      'Favourites (shown first)',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   for (final item in _activities) ...[
                     Builder(
                       builder: (context) {
                         final id = item['id']! as String;
-                        final period = item['goal_period'] as String? ?? 'daily';
+                        final period =
+                            item['goal_period'] as String? ?? 'daily';
                         final completed = (_todaySeconds[id] ?? 0) ~/ 60;
                         final target = item['target_minutes']! as int;
                         final shownCompleted = period == 'weekly'
@@ -277,6 +381,11 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                                           item['category']! as String,
                                           style: theme.textTheme.labelSmall,
                                         ),
+                                        if (_frequentActivityIds.contains(id))
+                                          Text(
+                                            'Frequently used',
+                                            style: theme.textTheme.labelSmall,
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -305,7 +414,7 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                               ),
                               const SizedBox(height: 9),
                               LinearProgressIndicator(
-                              value: (shownCompleted / target).clamp(0, 1),
+                                value: (shownCompleted / target).clamp(0, 1),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -329,15 +438,53 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                     ),
                     const SizedBox(height: 10),
                   ],
-                if (_activities.isNotEmpty)
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      onPressed: _createOrEdit,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add an activity'),
+                  if (_activities.isNotEmpty)
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton.icon(
+                        onPressed: _createOrEdit,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add an activity'),
+                      ),
                     ),
-                  ),
+                ],
+                const SizedBox(height: 18),
+                Text('Completed sessions', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (_completedSessions.isEmpty)
+                  const PlayfulCard(
+                    child: Text(
+                      'Completed activity sessions will appear here.',
+                    ),
+                  )
+                else
+                  for (final session in _completedSessions)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: PlayfulCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: ListTile(
+                          title: Text(
+                            session['name'] as String? ?? 'Saved activity',
+                          ),
+                          subtitle: Text(
+                            '${DateFormat('EEE, d MMM · h:mm a').format(DateTime.fromMillisecondsSinceEpoch(session['started_at']! as int).toLocal())} · ${(session['duration_seconds']! as int) ~/ 60} min${(session['notes']! as String).isEmpty ? '' : ' · ${session['notes']}'}',
+                          ),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (value) => value == 'edit'
+                                ? _editSession(session)
+                                : _deleteSession(session),
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: 'edit', child: Text('Edit')),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
               ],
             ),
     );

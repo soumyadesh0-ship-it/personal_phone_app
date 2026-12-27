@@ -1,6 +1,7 @@
 package com.example.personal_phone_app
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.app.usage.UsageStatsManager
 import android.app.usage.UsageEvents
 import android.graphics.Bitmap
@@ -20,6 +21,18 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Bundle
 import java.util.Calendar
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.BufferedInputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
@@ -34,15 +47,28 @@ class MainActivity : FlutterFragmentActivity() {
     private var currentRecordingPath: String? = null
     private var recordingPaused = false
     private var methodEngine: FlutterEngine? = null
+    private var decryptedPlaybackFile: java.io.File? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         methodEngine = flutterEngine
+        cacheDir.listFiles()?.filter { it.name.startsWith("voice_play_") }?.forEach { it.delete() }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channel).setMethodCallHandler { call, result ->
             when (call.method) {
                 "hasUsageAccess" -> result.success(hasUsageAccess())
+                "getPermissionStatuses" -> result.success(mapOf(
+                    "microphone" to (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED),
+                    "usageAccess" to hasUsageAccess(),
+                    "notifications" to notificationsAllowed(),
+                ))
                 "openUsageAccessSettings" -> {
                     startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    result.success(null)
+                }
+                "openMicrophoneSettings", "openNotificationSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.parse("package:$packageName")
+                    })
                     result.success(null)
                 }
                 "getDailyUsage" -> {
@@ -63,8 +89,39 @@ class MainActivity : FlutterFragmentActivity() {
                 "pauseRecording" -> { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) { recorder?.pause(); recordingPaused = true }; result.success(null) }
                 "resumeRecording" -> { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) { recorder?.resume(); recordingPaused = false }; result.success(null) }
                 "stopRecording" -> result.success(stopVoiceRecording())
-                "playRecording" -> { playVoiceRecording(call.argument<String>("path") ?: ""); result.success(null) }
-                "stopPlayback" -> { player?.stop(); player?.release(); player = null; result.success(null) }
+                "playRecording" -> {
+                    try { playVoiceRecording(call.argument<String>("path") ?: ""); result.success(null) }
+                    catch (error: Exception) { result.error("playback", error.message ?: "Recording is unavailable", null) }
+                }
+                "encryptRecording" -> {
+                    try { result.success(encryptAudio(call.argument<String>("path") ?: "")) }
+                    catch (error: Exception) { result.error("encrypt", error.message ?: "Audio encryption failed", null) }
+                }
+                "stopPlayback" -> { stopVoicePlayback(); result.success(null) }
+                "renameRecording" -> {
+                    val sourcePath = call.argument<String>("path") ?: ""
+                    val requestedName = call.argument<String>("name")?.trim().orEmpty()
+                    val source = java.io.File(sourcePath)
+                    val safeName = requestedName.replace(Regex("[^A-Za-z0-9 _-]"), "").trim()
+                    if (!source.exists() || safeName.isBlank()) {
+                        result.error("invalid", "Recording or name is unavailable", null)
+                    } else {
+                        val target = java.io.File(source.parentFile, "${safeName}_${System.currentTimeMillis()}${source.extension.let { ".$it" }}")
+                        try {
+                            source.inputStream().use { input ->
+                                target.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            result.success(target.absolutePath)
+                        } catch (error: Exception) {
+                            target.delete()
+                            result.error("rename", error.message ?: "Could not rename this recording", null)
+                        }
+                    }
+                }
+                "deleteRecordingFile" -> {
+                    val file = java.io.File(call.argument<String>("path") ?: "")
+                    result.success(!file.exists() || file.delete())
+                }
                 else -> result.notImplemented()
             }
         }
@@ -143,13 +200,111 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun playVoiceRecording(path: String) {
+        stopVoicePlayback()
+        val source = java.io.File(path)
+        val playable = if (path.endsWith(".enc")) decryptAudioToCache(source) else source
+        decryptedPlaybackFile = if (playable != source) playable else null
+        try {
+            player = MediaPlayer().apply {
+                setDataSource(playable.absolutePath)
+                setOnCompletionListener { it.release(); if (player === it) player = null; cleanupPlaybackFile() }
+                prepare()
+                start()
+            }
+        } catch (error: Exception) {
+            cleanupPlaybackFile()
+            throw error
+        }
+    }
+
+    private val audioKeyAlias = "personal_phone_audio_aes_gcm_v1"
+    private val audioMagic = "PPAUD001".toByteArray(Charsets.US_ASCII)
+
+    private fun audioKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(audioKeyAlias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            audioKeyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build())
+        return generator.generateKey()
+    }
+
+    private fun encryptAudio(path: String): String {
+        val source = java.io.File(path)
+        require(source.isFile) { "Recording file is missing" }
+        val target = java.io.File(source.parentFile, source.name + ".enc")
+        var reuseExisting = false
+        if (target.exists()) {
+            try {
+                val verifiedExisting = decryptAudioToCache(target)
+                reuseExisting = verifiedExisting.length() == source.length()
+                verifiedExisting.delete()
+            } catch (_: Exception) {
+                target.delete()
+            }
+        }
+        if (!reuseExisting) {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, audioKey())
+            FileOutputStream(target).use { fileOutput ->
+                fileOutput.write(audioMagic)
+                fileOutput.write(cipher.iv)
+                CipherOutputStream(fileOutput, cipher).use { encrypted ->
+                    FileInputStream(source).use { input -> input.copyTo(encrypted) }
+                }
+            }
+        }
+        val verified = decryptAudioToCache(target)
+        val valid = verified.length() == source.length()
+        verified.delete()
+        check(valid) { "Encrypted recording verification failed" }
+        return target.absolutePath
+    }
+
+    private fun decryptAudioToCache(source: java.io.File): java.io.File {
+        val temp = java.io.File(cacheDir, "voice_play_${System.currentTimeMillis()}_${source.nameWithoutExtension}.m4a")
+        try {
+            BufferedInputStream(FileInputStream(source)).use { input ->
+                val magic = ByteArray(audioMagic.size)
+                check(input.read(magic) == magic.size && magic.contentEquals(audioMagic)) {
+                    "Encrypted recording format is invalid"
+                }
+                val iv = ByteArray(12)
+                check(input.read(iv) == iv.size) { "Encrypted recording header is incomplete" }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, audioKey(), GCMParameterSpec(128, iv))
+                CipherInputStream(input, cipher).use { decrypted ->
+                    FileOutputStream(temp).use { output -> decrypted.copyTo(output) }
+                }
+            }
+            check(temp.length() > 0L) { "Recording is empty" }
+            return temp
+        } catch (error: Exception) {
+            temp.delete()
+            throw error
+        }
+    }
+
+    private fun stopVoicePlayback() {
+        try { player?.stop() } catch (_: Exception) {}
         player?.release()
-        player = MediaPlayer().apply { setDataSource(path); setOnCompletionListener { it.release(); if (player === it) player = null }; prepare(); start() }
+        player = null
+        cleanupPlaybackFile()
+    }
+
+    private fun cleanupPlaybackFile() {
+        decryptedPlaybackFile?.delete()
+        decryptedPlaybackFile = null
     }
 
     override fun onDestroy() {
         stopVoiceRecording()
-        player?.release(); player = null
+        stopVoicePlayback()
         methodEngine = null
         super.onDestroy()
     }
@@ -159,6 +314,12 @@ class MainActivity : FlutterFragmentActivity() {
         @Suppress("DEPRECATION")
         val mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun notificationsAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        return (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled()
     }
 
     private fun readUsage(days: Int): Map<String, Any> {

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/entries_repository.dart';
@@ -10,10 +11,7 @@ import 'voice_journal_service.dart';
 /// Text capture screen matching `docs/spec.md` sections 8.1 and 12,
 /// redesigned with rounded pastel cards and geometric buddy illustrations.
 class CaptureScreen extends StatefulWidget {
-  const CaptureScreen({
-    super.key,
-    required this.repository,
-  });
+  const CaptureScreen({super.key, required this.repository});
 
   final EntriesRepository repository;
 
@@ -40,6 +38,11 @@ class _CaptureScreenState extends State<CaptureScreen> {
   @override
   void dispose() {
     _recordingTicker?.cancel();
+    if (!_isSaving && _audioPath != null) {
+      unawaited(
+        _discardUnsavedRecording(_audioPath!, wasRecording: _recording),
+      );
+    }
     _voice.stopListeningForTranscript();
     _textController.dispose();
     _peopleController.dispose();
@@ -66,19 +69,44 @@ class _CaptureScreenState extends State<CaptureScreen> {
     try {
       final granted = await _voice.requestMicrophone();
       if (!granted) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Microphone permission is needed to record a voice entry.')));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Microphone permission is needed to record a voice entry.',
+              ),
+            ),
+          );
+        }
         return;
       }
       final path = await _voice.newRecordingPath();
       final started = await _voice.start(path);
-      if (!started) throw StateError('Android could not start the microphone recorder.');
+      if (!started) {
+        throw StateError('Android could not start the microphone recorder.');
+      }
       if (!mounted) return;
-      setState(() { _audioPath = path; _recording = true; _paused = false; _recordingElapsed = Duration.zero; });
-      _recordingClock..reset()..start();
+      setState(() {
+        _audioPath = path;
+        _recording = true;
+        _paused = false;
+        _recordingElapsed = Duration.zero;
+      });
+      _recordingClock
+        ..reset()
+        ..start();
       _recordingTicker?.cancel();
-      _recordingTicker = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _recordingElapsed = _recordingClock.elapsed); });
+      _recordingTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) {
+          setState(() => _recordingElapsed = _recordingClock.elapsed);
+        }
+      });
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not start voice capture: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not start voice capture: $error')),
+        );
+      }
     }
   }
 
@@ -98,7 +126,47 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final path = await _voice.stop();
     _recordingClock.stop();
     _recordingTicker?.cancel();
-    if (mounted) setState(() { _recording = false; _paused = false; _audioPath = path ?? _audioPath; _recordingElapsed = _recordingClock.elapsed; });
+    final stoppedPath = path ?? _audioPath;
+    String? protectedPath = stoppedPath;
+    if (stoppedPath != null) {
+      try {
+        protectedPath = await _voice.encrypt(stoppedPath);
+        if (protectedPath != null && protectedPath != stoppedPath) {
+          await _voice.deleteFile(stoppedPath);
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not secure recording: $error')),
+          );
+        }
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _recording = false;
+        _paused = false;
+        _audioPath = protectedPath ?? stoppedPath;
+        _recordingElapsed = _recordingClock.elapsed;
+      });
+    }
+  }
+
+  Future<void> _discardUnsavedRecording(
+    String path, {
+    required bool wasRecording,
+  }) async {
+    if (wasRecording) await _voice.stop();
+    try {
+      final protectedPath = await _voice.encrypt(path);
+      await _voice.deleteFile(path);
+      // An unsaved capture remains private and encrypted if the view is left.
+      // Its encrypted orphan can be removed by Android's app-data cleanup.
+      if (protectedPath == null) return;
+    } catch (_) {
+      // Keep the original rather than risk losing a recording if encryption
+      // fails during an interrupted capture.
+    }
   }
 
   String get _elapsedLabel {
@@ -140,12 +208,19 @@ class _CaptureScreenState extends State<CaptureScreen> {
           aiAllowed: _aiAllowed,
         );
       } else {
+        final encryptedPath = await _voice.encrypt(audioPath);
+        if (encryptedPath == null) {
+          throw StateError('Could not encrypt the voice recording.');
+        }
         await widget.repository.addAudioEntry(
           transcript: text.isEmpty ? 'Voice note' : text,
-          mediaPath: audioPath,
+          mediaPath: encryptedPath,
           tags: _selectedTags.toList(growable: false),
           people: _parsePeople(_peopleController.text),
         );
+        if (encryptedPath != audioPath) {
+          await _voice.deleteFile(audioPath);
+        }
       }
 
       if (!mounted) return;
@@ -165,11 +240,8 @@ class _CaptureScreenState extends State<CaptureScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save entry: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not save entry: $e')));
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -182,7 +254,9 @@ class _CaptureScreenState extends State<CaptureScreen> {
     final theme = Theme.of(context);
     final palette = AppColors.of(context);
     final brightness = theme.brightness;
-    final canSave = (_textController.text.trim().isNotEmpty || _audioPath != null) && !_isSaving;
+    final canSave =
+        (_textController.text.trim().isNotEmpty || _audioPath != null) &&
+        !_isSaving;
     final accent = _activeAccent();
 
     return SingleChildScrollView(
@@ -241,18 +315,84 @@ class _CaptureScreenState extends State<CaptureScreen> {
             color: AppPalette.softTint(AppPalette.coral, brightness),
             borderColor: AppPalette.coral.withValues(alpha: 0.5),
             padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              if (_recording) const Icon(Icons.fiber_manual_record_rounded, color: AppPalette.coral, size: 18) else const Icon(Icons.mic_none_rounded, size: 24),
-              const SizedBox(width: 10),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_recording ? (_paused ? 'Recording paused' : 'Recording voice note') : _audioPath == null ? 'Voice journal' : 'Voice recording ready', style: theme.textTheme.titleSmall), Text(_recording ? _elapsedLabel : _audioPath == null ? 'Audio stays on this phone. On-device transcription appears here when available.' : 'Review or edit the transcript below before saving.', style: theme.textTheme.bodySmall)])),
-              if (_recording) ...[
-                IconButton(onPressed: _pauseOrResumeRecording, tooltip: _paused ? 'Resume recording' : 'Pause recording', icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded)),
-                IconButton(onPressed: _stopRecording, tooltip: 'Stop recording', icon: const Icon(Icons.stop_circle_rounded)),
-              ] else if (_audioPath == null)
-                IconButton.filled(onPressed: _startRecording, tooltip: 'Start voice recording', icon: const Icon(Icons.mic_rounded))
-              else
-                IconButton(onPressed: () async { if (_playingPreview) { await _voice.stopPlayback(); } else { await _voice.play(_audioPath!); } if (mounted) setState(() => _playingPreview = !_playingPreview); }, tooltip: _playingPreview ? 'Stop preview' : 'Play recording', icon: Icon(_playingPreview ? Icons.stop_rounded : Icons.play_arrow_rounded)),
-            ]),
+            child: Row(
+              children: [
+                if (_recording)
+                  const Icon(
+                    Icons.fiber_manual_record_rounded,
+                    color: AppPalette.coral,
+                    size: 18,
+                  )
+                else
+                  const Icon(Icons.mic_none_rounded, size: 24),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _recording
+                            ? (_paused
+                                  ? 'Recording paused'
+                                  : 'Recording voice note')
+                            : _audioPath == null
+                            ? 'Voice journal'
+                            : 'Voice recording ready',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      Text(
+                        _recording
+                            ? _elapsedLabel
+                            : _audioPath == null
+                            ? 'Audio stays on this phone. On-device transcription appears here when available.'
+                            : 'Review or edit the transcript below before saving.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (_recording) ...[
+                  IconButton(
+                    onPressed: _pauseOrResumeRecording,
+                    tooltip: _paused ? 'Resume recording' : 'Pause recording',
+                    icon: Icon(
+                      _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _stopRecording,
+                    tooltip: 'Stop recording',
+                    icon: const Icon(Icons.stop_circle_rounded),
+                  ),
+                ] else if (_audioPath == null)
+                  IconButton.filled(
+                    onPressed: _startRecording,
+                    tooltip: 'Start voice recording',
+                    icon: const Icon(Icons.mic_rounded),
+                  )
+                else
+                  IconButton(
+                    onPressed: () async {
+                      if (_playingPreview) {
+                        await _voice.stopPlayback();
+                      } else {
+                        await _voice.play(_audioPath!);
+                      }
+                      if (mounted) {
+                        setState(() => _playingPreview = !_playingPreview);
+                      }
+                    },
+                    tooltip: _playingPreview
+                        ? 'Stop preview'
+                        : 'Play recording',
+                    icon: Icon(
+                      _playingPreview
+                          ? Icons.stop_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           // Rounded writing field

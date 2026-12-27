@@ -70,8 +70,8 @@ class EntriesRepository {
     final query = _db.select(_db.entries)
       ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
     return query.watch().map(
-          (rows) => rows.map(EntryItem.fromRow).toList(growable: false),
-        );
+      (rows) => rows.map(EntryItem.fromRow).toList(growable: false),
+    );
   }
 
   /// Fetches all saved entries ordered from newest to oldest.
@@ -84,8 +84,7 @@ class EntriesRepository {
 
   /// Fetches a single entry by its UUID, or returns `null` if not found.
   Future<EntryItem?> getEntryById(String id) async {
-    final query = _db.select(_db.entries)
-      ..where((t) => t.id.equals(id));
+    final query = _db.select(_db.entries)..where((t) => t.id.equals(id));
     final row = await query.getSingleOrNull();
     return row == null ? null : EntryItem.fromRow(row);
   }
@@ -117,7 +116,9 @@ class EntriesRepository {
     final id = _uuid.v4();
     final timestamp = createdAt ?? DateTime.now();
 
-    await _db.into(_db.entries).insert(
+    await _db
+        .into(_db.entries)
+        .insert(
           EntriesCompanion.insert(
             id: id,
             createdAt: timestamp,
@@ -155,19 +156,40 @@ class EntriesRepository {
         : transcript.trim();
     final id = _uuid.v4();
     final timestamp = createdAt ?? DateTime.now();
-    final cleanTags = tags.map((tag) => tag.trim()).where((tag) => tag.isNotEmpty).toSet().toList();
-    final cleanPeople = people.map((name) => name.trim()).where((name) => name.isNotEmpty).toSet().toList();
-    await _db.into(_db.entries).insert(EntriesCompanion.insert(
+    final cleanTags = tags
+        .map((tag) => tag.trim())
+        .where((tag) => tag.isNotEmpty)
+        .toSet()
+        .toList();
+    final cleanPeople = people
+        .map((name) => name.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList();
+    await _db
+        .into(_db.entries)
+        .insert(
+          EntriesCompanion.insert(
+            id: id,
+            createdAt: timestamp,
+            type: 'audio',
+            mediaPath: Value(mediaPath),
+            transcript: cleanTranscript,
+            tags: jsonEncode(cleanTags),
+            people: jsonEncode(cleanPeople),
+            aiAllowed: const Value(false),
+          ),
+        );
+    return EntryItem(
       id: id,
       createdAt: timestamp,
       type: 'audio',
-      mediaPath: Value(mediaPath),
+      mediaPath: mediaPath,
       transcript: cleanTranscript,
-      tags: jsonEncode(cleanTags),
-      people: jsonEncode(cleanPeople),
-      aiAllowed: const Value(false),
-    ));
-    return EntryItem(id: id, createdAt: timestamp, type: 'audio', mediaPath: mediaPath, transcript: cleanTranscript, tags: cleanTags, people: cleanPeople, aiAllowed: false);
+      tags: cleanTags,
+      people: cleanPeople,
+      aiAllowed: false,
+    );
   }
 
   /// Updates an existing entry while preserving its UUID, timestamp, and type.
@@ -194,8 +216,9 @@ class EntriesRepository {
         .toSet()
         .toList(growable: false);
 
-    await (_db.update(_db.entries)..where((t) => t.id.equals(existing.id)))
-        .write(
+    await (_db.update(
+      _db.entries,
+    )..where((t) => t.id.equals(existing.id))).write(
       EntriesCompanion(
         transcript: Value(cleanTranscript),
         tags: Value(jsonEncode(cleanTags)),
@@ -219,5 +242,26 @@ class EntriesRepository {
   /// Permanently deletes the entry with [id]. Returns the number of rows removed.
   Future<int> deleteEntry(String id) {
     return (_db.delete(_db.entries)..where((t) => t.id.equals(id))).go();
+  }
+
+  Future<EntryItem> updateAudioPath({
+    required EntryItem existing,
+    required String mediaPath,
+  }) async {
+    if (existing.type != 'audio') {
+      throw ArgumentError('Only audio entries have a recording path.');
+    }
+    await (_db.update(_db.entries)..where((t) => t.id.equals(existing.id)))
+        .write(EntriesCompanion(mediaPath: Value(mediaPath)));
+    return EntryItem(
+      id: existing.id,
+      createdAt: existing.createdAt,
+      type: existing.type,
+      mediaPath: mediaPath,
+      transcript: existing.transcript,
+      tags: existing.tags,
+      people: existing.people,
+      aiAllowed: existing.aiAllowed,
+    );
   }
 }

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'privacy_permissions_service.dart';
+
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/mood_character.dart';
@@ -8,10 +10,7 @@ import '../../core/widgets/playful_widgets.dart';
 /// M1 Settings screen focused on Appearance (Light / Dark / System Default)
 /// and read-only privacy facts.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({
-    super.key,
-    required this.themeController,
-  });
+  const SettingsScreen({super.key, required this.themeController});
 
   final ThemeController themeController;
 
@@ -60,7 +59,9 @@ class SettingsScreen extends StatelessWidget {
                             Text(
                               'Pick a look that feels right. Your choice saves automatically.',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppPalette.charcoal.withValues(alpha: 0.8),
+                                color: AppPalette.charcoal.withValues(
+                                  alpha: 0.8,
+                                ),
                               ),
                             ),
                           ],
@@ -92,7 +93,8 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 _AppearanceOptionCard(
                   title: 'Dark',
-                  subtitle: 'Deep charcoal canvas & crisp high-contrast accents',
+                  subtitle:
+                      'Deep charcoal canvas & crisp high-contrast accents',
                   selected: active == ThemeMode.dark,
                   previewLeft: AppPalette.darkBackground,
                   previewRight: AppPalette.darkCard,
@@ -113,6 +115,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 28),
                 Text('Privacy & Security', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                const _PermissionStatusCard(),
                 const SizedBox(height: 12),
                 PlayfulCard(
                   color: AppPalette.softTint(AppPalette.skyBlue, brightness),
@@ -204,6 +208,134 @@ class SettingsScreen extends StatelessWidget {
       },
     );
   }
+}
+
+class _PermissionStatusCard extends StatefulWidget {
+  const _PermissionStatusCard();
+
+  @override
+  State<_PermissionStatusCard> createState() => _PermissionStatusCardState();
+}
+
+class _PermissionStatusCardState extends State<_PermissionStatusCard>
+    with WidgetsBindingObserver {
+  final PrivacyPermissionsService _service = PrivacyPermissionsService();
+  late Future<Map<String, bool>> _statuses;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _statuses = _service.readStatuses();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() => _statuses = _service.readStatuses());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return PlayfulCard(
+      padding: const EdgeInsets.all(16),
+      child: FutureBuilder<Map<String, bool>>(
+        future: _statuses,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator();
+          }
+          if (snapshot.hasError || snapshot.data == null) {
+            return const Text('Permission status is unavailable right now.');
+          }
+          final values = snapshot.data!;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Permissions',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              _permissionRow(
+                context,
+                title: 'Microphone',
+                reason: 'Used only when you record a voice entry.',
+                granted: values['microphone'] ?? false,
+                settingsKey: 'Microphone',
+              ),
+              _permissionRow(
+                context,
+                title: 'Usage Access',
+                reason: 'Lets Android report foreground time by app.',
+                granted: values['usageAccess'] ?? false,
+                settingsKey: 'UsageAccess',
+              ),
+              _permissionRow(
+                context,
+                title: 'Notifications',
+                reason: 'Screen time reminders are not available yet.',
+                granted: values['notifications'] ?? false,
+                settingsKey: 'Notification',
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'You can revoke access in Android Settings → Apps → Personal Phone App → Permissions. Usage Access is managed in Special app access.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: palette.inkMuted),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Journal and activity records stay on this device. The database is encrypted with a key protected by Android Keystore. Saved recordings use authenticated AES-GCM encryption with a separate Keystore key. Older recordings are migrated when the app opens; an original file is kept if verification or migration fails.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: palette.inkMuted),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _permissionRow(
+    BuildContext context, {
+    required String title,
+    required String reason,
+    required bool granted,
+    required String settingsKey,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.labelLarge),
+              Text(reason, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                granted ? 'Allowed' : 'Not allowed',
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: granted ? Colors.green : Colors.orange),
+              ),
+            ],
+          ),
+        ),
+        TextButton(
+          onPressed: () => _service.openSettings(settingsKey),
+          child: const Text('Settings'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _AppearanceOptionCard extends StatelessWidget {
