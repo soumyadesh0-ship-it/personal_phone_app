@@ -13,6 +13,12 @@ void main() {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final workouts = WorkoutsRepository(db);
     addTearDown(db.close);
+    await db.customStatement(
+      "DELETE FROM routine_exercises WHERE name != 'Bodyweight squats'",
+    );
+    await db.customStatement(
+      "UPDATE routine_exercises SET set_count=1,reps_per_set=8 WHERE name='Bodyweight squats'",
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.lightTheme,
@@ -23,19 +29,77 @@ void main() {
     await tester.tap(find.text('Start').first);
     await tester.pumpAndSettle();
     expect(find.text('Bodyweight squats'), findsOneWidget);
-    await tester.tap(find.text('Set 1').first);
+    await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('1 sets ·'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Log Workout for Today'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    await tester.pump(const Duration(milliseconds: 20));
+    expect((await workouts.getAllWorkouts()).length, 1);
+    expect(find.text('Workout saved for today.').first, findsOneWidget);
+    expect((await workouts.getAllWorkouts()).length, 1);
+  });
+
+  testWidgets(
+    'each set timer pauses, resumes and finishes without completing the set',
+    (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      final workouts = WorkoutsRepository(db);
+      addTearDown(db.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: GuidedWorkoutsScreen(
+            database: db,
+            workoutsRepository: workouts,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Start set timer').first);
+      await tester.pump();
+      expect(find.byTooltip('Pause set timer'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pause set timer').first);
+      await tester.pump();
+      expect(find.byTooltip('Resume set timer'), findsOneWidget);
+      await tester.tap(find.byTooltip('Finish set timer').first);
+      await tester.pump();
+      expect(find.byTooltip('Timer finished').first, findsOneWidget);
+      expect((await workouts.getAllWorkouts()), isEmpty);
+      expect(
+        tester.widget<Checkbox>(find.byType(Checkbox).first).value,
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets('unfinished set progress is restored when reopening a routine', (
+    tester,
+  ) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final workouts = WorkoutsRepository(db);
+    addTearDown(db.close);
+    await db.customStatement(
+      "DELETE FROM routine_exercises WHERE name != 'Bodyweight squats'",
     );
-    await tester.tap(find.text('Log Workout for Today'));
+    await db.customStatement(
+      "UPDATE routine_exercises SET set_count=2 WHERE name='Bodyweight squats'",
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: GuidedWorkoutsScreen(database: db, workoutsRepository: workouts),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect((await workouts.getAllWorkouts()).length, 1);
-    expect(find.text('Workout logged'), findsOneWidget);
-    await tester.pump();
-    expect((await workouts.getAllWorkouts()).length, 1);
+    await tester.tap(find.text('Start').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start').first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isTrue);
+    expect((await workouts.getAllWorkouts()), isEmpty);
   });
 }

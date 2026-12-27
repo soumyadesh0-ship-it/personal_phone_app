@@ -374,11 +374,13 @@ class GuidedSessionScreen extends StatefulWidget {
     required this.repository,
     required this.routineId,
     required this.routineName,
+    this.embedded = false,
   });
   final AppDatabase database;
   final WorkoutsRepository repository;
   final String routineId;
   final String routineName;
+  final bool embedded;
   @override
   State<GuidedSessionScreen> createState() => _GuidedSessionScreenState();
 }
@@ -388,10 +390,12 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   final Map<String, Set<int>> _sets = {};
   final Map<String, int> _seconds = {};
   final Set<String> _finishedTimers = {};
-  String? _activeId;
+  String? _activeTimerKey;
   DateTime? _runStart;
+  DateTime? _workoutStartedAt;
+  DateTime? _workoutSegmentStart;
+  int _workoutElapsedBeforeSegment = 0;
   Timer? _ticker;
-  int _selected = 0;
   bool _saving = false;
   bool _logged = false;
   @override
@@ -399,12 +403,24 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
     super.initState();
     _load();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _activeId != null) setState(() {});
+      if (mounted && _activeTimerKey != null) setState(() {});
     });
   }
 
   @override
   void dispose() {
+    if (!_logged) {
+      if (_activeTimerKey != null) {
+        _seconds[_activeTimerKey!] = _elapsed(_activeTimerKey!);
+        _activeTimerKey = null;
+        _runStart = null;
+      }
+      if (_workoutSegmentStart != null) {
+        _workoutElapsedBeforeSegment = _overallSeconds;
+        _workoutSegmentStart = null;
+        unawaited(_persistDraft().catchError((_) {}));
+      }
+    }
     _ticker?.cancel();
     super.dispose();
   }
@@ -416,49 +432,101 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
           variables: [Variable<String>(widget.routineId)],
         )
         .get();
+    final draft = await widget.database
+        .customSelect(
+          'SELECT started_at,session_json FROM workout_session_drafts WHERE routine_id=?',
+          variables: [Variable<String>(widget.routineId)],
+        )
+        .getSingleOrNull();
     if (mounted) {
-      setState(
-        () => _exercises = rows
+      setState(() {
+        _exercises = rows
             .map((r) => Map<String, Object?>.from(r.data))
-            .toList(),
-      );
+            .toList();
+        if (draft != null) {
+          try {
+            final data = jsonDecode(draft.read<String>('session_json')) as Map;
+            final savedSets = data['sets'] as Map? ?? const {};
+            for (final entry in savedSets.entries) {
+              _sets[entry.key.toString()] = (entry.value as List)
+                  .whereType<int>()
+                  .toSet();
+            }
+            final savedSeconds = data['seconds'] as Map? ?? const {};
+            for (final entry in savedSeconds.entries) {
+              if (entry.value is int) {
+                _seconds[entry.key.toString()] = entry.value as int;
+              }
+            }
+            _workoutStartedAt = DateTime.fromMillisecondsSinceEpoch(
+              draft.read<int>('started_at'),
+            );
+            _workoutElapsedBeforeSegment = data['overallSeconds'] as int? ?? 0;
+            _workoutSegmentStart = DateTime.now();
+          } catch (_) {}
+        }
+      });
     }
   }
 
-  int _elapsed(Map<String, Object?> exercise) =>
-      (_seconds[exercise['id']] ?? 0) +
-      (_activeId == exercise['id'] && _runStart != null
+  Future<void> _persistDraft() async {
+    final startedAt = _workoutStartedAt;
+    if (startedAt == null || _logged) return;
+    final sessionJson = jsonEncode({
+      'sets': _sets.map((id, values) => MapEntry(id, values.toList())),
+      'seconds': _seconds,
+      'overallSeconds': _overallSeconds,
+    });
+    await widget.database.customStatement(
+      'INSERT OR REPLACE INTO workout_session_drafts(routine_id,started_at,updated_at,session_json) VALUES(?,?,?,?)',
+      [
+        widget.routineId,
+        startedAt.millisecondsSinceEpoch,
+        DateTime.now().millisecondsSinceEpoch,
+        sessionJson,
+      ],
+    );
+  }
+
+  String _timerKey(Map<String, Object?> exercise, int set) =>
+      '${exercise['id']}:$set';
+  int _elapsed(String key) =>
+      (_seconds[key] ?? 0) +
+      (_activeTimerKey == key && _runStart != null
           ? DateTime.now().difference(_runStart!).inSeconds
           : 0);
-  void _toggleTimer(Map<String, Object?> exercise) {
-    final id = exercise['id']! as String;
-    if (_finishedTimers.contains(id)) return;
+  void _toggleTimer(Map<String, Object?> exercise, int set) {
+    final key = _timerKey(exercise, set);
+    if (_finishedTimers.contains(key) || _logged) return;
     setState(() {
-      if (_activeId == id) {
-        _seconds[id] = _elapsed(exercise);
-        _activeId = null;
+      if (_activeTimerKey == key) {
+        _seconds[key] = _elapsed(key);
+        _activeTimerKey = null;
         _runStart = null;
       } else {
-        if (_activeId != null) {
-          final previous = _exercises.firstWhere((e) => e['id'] == _activeId);
-          _seconds[_activeId!] = _elapsed(previous);
+        if (_activeTimerKey != null) {
+          _seconds[_activeTimerKey!] = _elapsed(_activeTimerKey!);
         }
-        _activeId = id;
+        _workoutStartedAt ??= DateTime.now();
+        _workoutSegmentStart ??= DateTime.now();
+        _activeTimerKey = key;
         _runStart = DateTime.now();
       }
     });
+    unawaited(_persistDraft());
   }
 
-  void _finishTimer(Map<String, Object?> exercise) {
-    final id = exercise['id']! as String;
+  void _finishTimer(Map<String, Object?> exercise, int set) {
+    final key = _timerKey(exercise, set);
     setState(() {
-      if (_activeId == id) _seconds[id] = _elapsed(exercise);
-      if (_activeId == id) {
-        _activeId = null;
+      if (_activeTimerKey == key) _seconds[key] = _elapsed(key);
+      if (_activeTimerKey == key) {
+        _activeTimerKey = null;
         _runStart = null;
       }
-      _finishedTimers.add(id);
+      _finishedTimers.add(key);
     });
+    unawaited(_persistDraft());
   }
 
   int get _setCount => _sets.values.fold(0, (total, set) => total + set.length);
@@ -476,17 +544,50 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   );
   int get _totalSeconds =>
       _seconds.values.fold(0, (a, b) => a + b) +
-      (_activeId == null
+      (_activeTimerKey == null
           ? 0
-          : _elapsed(_exercises.firstWhere((e) => e['id'] == _activeId)) -
-                (_seconds[_activeId] ?? 0));
+          : _elapsed(_activeTimerKey!) - (_seconds[_activeTimerKey] ?? 0));
+  int get _overallSeconds {
+    final activeSegment = _workoutSegmentStart == null
+        ? 0
+        : DateTime.now().difference(_workoutSegmentStart!).inSeconds;
+    final sessionSeconds = _workoutElapsedBeforeSegment + activeSegment;
+    return sessionSeconds > _totalSeconds ? sessionSeconds : _totalSeconds;
+  }
+
+  bool get _allSetsComplete =>
+      _exercises.isNotEmpty &&
+      _exercises.every(
+        (exercise) =>
+            (_sets[exercise['id']]?.length ?? 0) ==
+            (exercise['set_count']! as int),
+      );
+
+  void _setCompleted(Map<String, Object?> exercise, int set, bool complete) {
+    if (_logged) return;
+    setState(() {
+      final setIndexes = _sets.putIfAbsent(
+        exercise['id']! as String,
+        () => <int>{},
+      );
+      if (complete) {
+        setIndexes.add(set);
+        _workoutStartedAt ??= DateTime.now();
+        _workoutSegmentStart ??= DateTime.now();
+      } else {
+        setIndexes.remove(set);
+      }
+    });
+    unawaited(_persistDraft());
+    if (_allSetsComplete) _logWorkout();
+  }
+
   Future<void> _logWorkout() async {
-    if (_saving || _logged || _setCount == 0) return;
+    if (_saving || _logged || !_allSetsComplete) return;
     setState(() => _saving = true);
-    if (_activeId != null) {
-      final active = _exercises.firstWhere((e) => e['id'] == _activeId);
-      _seconds[_activeId!] = _elapsed(active);
-      _activeId = null;
+    if (_activeTimerKey != null) {
+      _seconds[_activeTimerKey!] = _elapsed(_activeTimerKey!);
+      _activeTimerKey = null;
       _runStart = null;
     }
     final notes = jsonEncode({
@@ -494,14 +595,20 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
       'sets': _sets.map((id, value) => MapEntry(id, value.toList())),
       'exerciseSeconds': _seconds,
       'totalReps': _reps,
+      'overallSeconds': _overallSeconds,
+      'exerciseNames': _exercises.map((exercise) => exercise['name']).toList(),
     });
     try {
       await widget.repository.addWorkout(
         name: widget.routineName,
         activityType: 'Strength',
         workoutDate: DateTime.now(),
-        durationMinutes: (_totalSeconds / 60).ceil().clamp(1, 1440),
+        durationMinutes: (_overallSeconds / 60).ceil().clamp(1, 1440),
         notes: notes,
+      );
+      await widget.database.customStatement(
+        'DELETE FROM workout_session_drafts WHERE routine_id=?',
+        [widget.routineId],
       );
       if (mounted) {
         setState(() {
@@ -521,158 +628,187 @@ class _GuidedSessionScreenState extends State<GuidedSessionScreen> {
   @override
   Widget build(BuildContext context) {
     final exercises = _exercises;
+    final sessionContent = <Widget>[
+      PlayfulCard(
+        color: AppPalette.softTint(
+          AppPalette.lime,
+          Theme.of(context).brightness,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$_completeExercises/${_exercises.length} exercises complete',
+              ),
+            ),
+            Text('$_setCount sets · $_reps reps'),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      for (var i = 0; i < exercises.length; i++) ...[
+        Builder(
+          builder: (context) {
+            final exercise = exercises[i];
+            final id = exercise['id']! as String;
+            final setCount = exercise['set_count']! as int;
+            final reps = exercise['reps_per_set']! as int;
+            final completed = _sets.putIfAbsent(id, () => <int>{});
+            return PlayfulCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          exercise['name']! as String,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (completed.length == setCount)
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppPalette.lime,
+                        ),
+                    ],
+                  ),
+                  Text(
+                    '$setCount sets · $reps reps per set · suggested ${(exercise['suggested_seconds']! as int) ~/ 60} min/set',
+                  ),
+                  const SizedBox(height: 8),
+                  for (var set = 0; set < setCount; set++)
+                    _ExerciseSetRow(
+                      number: set + 1,
+                      completed: completed.contains(set),
+                      elapsed: _elapsed(_timerKey(exercise, set)),
+                      timerStarted: _seconds.containsKey(
+                        _timerKey(exercise, set),
+                      ),
+                      active: _activeTimerKey == _timerKey(exercise, set),
+                      timerFinished: _finishedTimers.contains(
+                        _timerKey(exercise, set),
+                      ),
+                      locked: _logged,
+                      onCompleteChanged: (value) =>
+                          _setCompleted(exercise, set, value),
+                      onTimerPressed: () => _toggleTimer(exercise, set),
+                      onTimerFinish: () => _finishTimer(exercise, set),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+      ],
+      const SizedBox(height: 8),
+      Text('Workout summary', style: Theme.of(context).textTheme.titleMedium),
+      Text(
+        '$_setCount sets completed · $_reps repetitions · ${_overallSeconds ~/ 60} min elapsed',
+      ),
+      const SizedBox(height: 10),
+      Text(
+        _logged
+            ? 'Workout saved for today.'
+            : _saving
+            ? 'Saving workout…'
+            : 'Confirm each set as you complete it. The workout saves automatically when all sets are complete.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ];
+    if (widget.embedded) {
+      if (exercises.isEmpty) return const LinearProgressIndicator();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: sessionContent,
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(widget.routineName)),
       body: exercises.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.all(18),
-              children: [
-                PlayfulCard(
-                  color: AppPalette.softTint(
-                    AppPalette.lime,
-                    Theme.of(context).brightness,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '$_completeExercises/${_exercises.length} exercises complete',
-                        ),
-                      ),
-                      Text('$_setCount sets · $_reps reps'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < exercises.length; i++) ...[
-                  Builder(
-                    builder: (context) {
-                      final exercise = exercises[i];
-                      final id = exercise['id']! as String;
-                      final setCount = exercise['set_count']! as int;
-                      final reps = exercise['reps_per_set']! as int;
-                      final completed = _sets.putIfAbsent(id, () => <int>{});
-                      final elapsed = _elapsed(exercise);
-                      return PlayfulCard(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    exercise['name']! as String,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
-                                  ),
-                                ),
-                                if (completed.length == setCount)
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AppPalette.lime,
-                                  ),
-                              ],
-                            ),
-                            Text(
-                              '$setCount sets · $reps reps per set · suggested ${(exercise['suggested_seconds']! as int) ~/ 60} min/set',
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              children: [
-                                for (var set = 0; set < setCount; set++)
-                                  FilterChip(
-                                    label: Text('Set ${set + 1}'),
-                                    selected: completed.contains(set),
-                                    onSelected: (selected) => setState(() {
-                                      if (selected) {
-                                        completed.add(set);
-                                      } else {
-                                        completed.remove(set);
-                                      }
-                                    }),
-                                  ),
-                              ],
-                            ),
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  'Exercise time ${elapsed ~/ 60}:${(elapsed % 60).toString().padLeft(2, '0')}',
-                                ),
-                                FilledButton.tonalIcon(
-                                  onPressed: () =>
-                                      setState(() => _selected = i),
-                                  icon: const Icon(Icons.touch_app_outlined),
-                                  label: Text(
-                                    _selected == i ? 'Selected' : 'Select',
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: _finishedTimers.contains(id)
-                                      ? null
-                                      : () => _toggleTimer(exercise),
-                                  icon: Icon(
-                                    _activeId == id
-                                        ? Icons.pause_rounded
-                                        : Icons.play_arrow_rounded,
-                                  ),
-                                  label: Text(
-                                    _activeId == id
-                                        ? 'Pause'
-                                        : _finishedTimers.contains(id)
-                                        ? 'Finished'
-                                        : _seconds.containsKey(id)
-                                        ? 'Resume'
-                                        : 'Start timer',
-                                  ),
-                                ),
-                                if (!_finishedTimers.contains(id) &&
-                                    _seconds.containsKey(id) &&
-                                    _activeId != id)
-                                  TextButton(
-                                    onPressed: () => _finishTimer(exercise),
-                                    child: const Text('Finish'),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  'Workout summary',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  '$_setCount sets completed · $_reps repetitions · ${_totalSeconds ~/ 60} min timed',
-                ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  onPressed: _setCount == 0 || _saving || _logged
-                      ? null
-                      : _logWorkout,
-                  icon: Icon(
-                    _logged ? Icons.check_rounded : Icons.save_rounded,
-                  ),
-                  label: Text(
-                    _logged
-                        ? 'Workout logged'
-                        : _saving
-                        ? 'Saving…'
-                        : 'Log Workout for Today',
-                  ),
-                ),
-              ],
+              children: sessionContent,
             ),
     );
   }
+}
+
+class _ExerciseSetRow extends StatelessWidget {
+  const _ExerciseSetRow({
+    required this.number,
+    required this.completed,
+    required this.elapsed,
+    required this.timerStarted,
+    required this.active,
+    required this.timerFinished,
+    required this.locked,
+    required this.onCompleteChanged,
+    required this.onTimerPressed,
+    required this.onTimerFinish,
+  });
+
+  final int number;
+  final bool completed;
+  final int elapsed;
+  final bool timerStarted;
+  final bool active;
+  final bool timerFinished;
+  final bool locked;
+  final ValueChanged<bool> onCompleteChanged;
+  final VoidCallback onTimerPressed;
+  final VoidCallback onTimerFinish;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 5),
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Row(
+          children: [
+            Checkbox(
+              value: completed,
+              onChanged: locked
+                  ? null
+                  : (value) => onCompleteChanged(value ?? false),
+            ),
+            Expanded(
+              child: Text(
+                'Set $number · ${elapsed ~/ 60}:${(elapsed % 60).toString().padLeft(2, '0')}',
+              ),
+            ),
+            IconButton(
+              tooltip: active
+                  ? 'Pause set timer'
+                  : timerFinished
+                  ? 'Timer finished'
+                  : timerStarted
+                  ? 'Resume set timer'
+                  : 'Start set timer',
+              onPressed: locked || timerFinished ? null : onTimerPressed,
+              icon: Icon(
+                active
+                    ? Icons.pause_rounded
+                    : timerFinished
+                    ? Icons.timer_off_rounded
+                    : Icons.play_arrow_rounded,
+              ),
+            ),
+            if (!timerFinished && timerStarted && !active)
+              IconButton(
+                tooltip: 'Finish set timer',
+                onPressed: locked ? null : onTimerFinish,
+                icon: const Icon(Icons.stop_circle_outlined),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

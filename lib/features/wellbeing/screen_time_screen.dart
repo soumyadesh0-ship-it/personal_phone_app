@@ -65,9 +65,15 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = AppColors.of(context);
+    Duration usageFor(AppUsage app) => _range == 1
+        ? app.usage
+        : app.daily.fold<Duration>(
+            Duration.zero,
+            (sum, day) => sum + day.usage,
+          );
     final total = _apps.fold<Duration>(
       Duration.zero,
-      (sum, app) => sum + app.usage,
+      (sum, app) => sum + usageFor(app),
     );
     return Scaffold(
       appBar: AppBar(
@@ -190,13 +196,13 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
                                   LinearProgressIndicator(
                                     value: total.inMilliseconds == 0
                                         ? 0
-                                        : (app.usage.inMilliseconds /
+                                        : (usageFor(app).inMilliseconds /
                                                   total.inMilliseconds)
                                               .clamp(0, 1),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${(app.usage.inMilliseconds * 100 / total.inMilliseconds).round()}% of shown use',
+                                    '${(usageFor(app).inMilliseconds * 100 / total.inMilliseconds).round()}% of shown use',
                                     style: theme.textTheme.labelSmall,
                                   ),
                                 ],
@@ -204,7 +210,7 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
                             ),
                             const SizedBox(width: 10),
                             Text(
-                              formatDuration(app.usage),
+                              formatDuration(usageFor(app)),
                               style: theme.textTheme.labelLarge,
                             ),
                           ],

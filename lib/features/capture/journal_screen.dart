@@ -6,6 +6,9 @@ import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
 import 'entry_detail_screen.dart';
+import '../calendar/activity_calendar_screen.dart';
+import '../../core/database/app_database.dart';
+import '../../core/database/workouts_repository.dart';
 
 /// Displays real entries loaded directly from the encrypted Drift database,
 /// with local search and tag filtering.
@@ -13,9 +16,13 @@ class JournalScreen extends StatefulWidget {
   const JournalScreen({
     super.key,
     required this.repository,
+    required this.database,
+    required this.workoutsRepository,
   });
 
   final EntriesRepository repository;
+  final AppDatabase database;
+  final WorkoutsRepository workoutsRepository;
 
   @override
   State<JournalScreen> createState() => _JournalScreenState();
@@ -36,19 +43,24 @@ class _JournalScreenState extends State<JournalScreen> {
 
   List<EntryItem> _filter(List<EntryItem> all) {
     final query = _searchQuery.trim().toLowerCase();
-    return all.where((entry) {
-      if (_selectedTag != null && !entry.tags.contains(_selectedTag)) {
-        return false;
-      }
-      if (query.isNotEmpty) {
-        final inText = entry.transcript.toLowerCase().contains(query);
-        final inTags = entry.tags.any((t) => t.toLowerCase().contains(query));
-        final inPeople =
-            entry.people.any((p) => p.toLowerCase().contains(query));
-        return inText || inTags || inPeople;
-      }
-      return true;
-    }).toList(growable: false);
+    return all
+        .where((entry) {
+          if (_selectedTag != null && !entry.tags.contains(_selectedTag)) {
+            return false;
+          }
+          if (query.isNotEmpty) {
+            final inText = entry.transcript.toLowerCase().contains(query);
+            final inTags = entry.tags.any(
+              (t) => t.toLowerCase().contains(query),
+            );
+            final inPeople = entry.people.any(
+              (p) => p.toLowerCase().contains(query),
+            );
+            return inText || inTags || inPeople;
+          }
+          return true;
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -69,7 +81,9 @@ class _JournalScreenState extends State<JournalScreen> {
                 child: Text(
                   'Could not load entries: ${snapshot.error}',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(color: palette.ink),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: palette.ink,
+                  ),
                 ),
               ),
             ),
@@ -94,7 +108,18 @@ class _JournalScreenState extends State<JournalScreen> {
 
         final allEntries = snapshot.data!;
         if (allEntries.isEmpty) {
-          return _EmptyJournalState();
+          return ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              _CalendarLink(
+                database: widget.database,
+                entriesRepository: widget.repository,
+                workoutsRepository: widget.workoutsRepository,
+              ),
+              const SizedBox(height: 14),
+              _EmptyJournalState(),
+            ],
+          );
         }
 
         final filtered = _filter(allEntries);
@@ -110,6 +135,12 @@ class _JournalScreenState extends State<JournalScreen> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
+            _CalendarLink(
+              database: widget.database,
+              entriesRepository: widget.repository,
+              workoutsRepository: widget.workoutsRepository,
+            ),
+            const SizedBox(height: 12),
             _JournalSummaryBanner(
               totalCount: allEntries.length,
               tagCounts: tagCounts,
@@ -121,10 +152,7 @@ class _JournalScreenState extends State<JournalScreen> {
               onChanged: (value) => setState(() => _searchQuery = value),
               decoration: InputDecoration(
                 hintText: 'Search entries, tags, or people...',
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  color: palette.inkMuted,
-                ),
+                prefixIcon: Icon(Icons.search_rounded, color: palette.inkMuted),
                 suffixIcon: _searchQuery.isEmpty
                     ? null
                     : IconButton(
@@ -221,6 +249,39 @@ class _JournalScreenState extends State<JournalScreen> {
       },
     );
   }
+}
+
+class _CalendarLink extends StatelessWidget {
+  const _CalendarLink({
+    required this.database,
+    required this.entriesRepository,
+    required this.workoutsRepository,
+  });
+  final AppDatabase database;
+  final EntriesRepository entriesRepository;
+  final WorkoutsRepository workoutsRepository;
+
+  @override
+  Widget build(BuildContext context) => PlayfulCard(
+    onTap: () => Navigator.of(context).push(
+      PlayfulPageRoute<void>(
+        builder: (_) => ActivityCalendarScreen(
+          database: database,
+          entriesRepository: entriesRepository,
+          workoutsRepository: workoutsRepository,
+        ),
+      ),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    child: const Row(
+      children: [
+        Icon(Icons.calendar_month_rounded),
+        SizedBox(width: 10),
+        Expanded(child: Text('Browse activity calendar')),
+        Icon(Icons.chevron_right_rounded),
+      ],
+    ),
+  );
 }
 
 class _AllFilterPill extends StatelessWidget {

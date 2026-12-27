@@ -79,6 +79,8 @@ class _AppShellState extends State<AppShell> {
       2 => JournalScreen(
         key: const ValueKey('tab-journal'),
         repository: widget.repository,
+        database: widget.database,
+        workoutsRepository: widget.workoutsRepository,
       ),
       3 => AnalysisScreen(
         key: const ValueKey('tab-analysis'),

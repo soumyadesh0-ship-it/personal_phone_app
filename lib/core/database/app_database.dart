@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   static const String _dbFileName = 'personal_phone_app.sqlite';
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -38,6 +38,7 @@ class AppDatabase extends _$AppDatabase {
       await _createM4V4Tables(m);
       await _createM4V5Tables(m);
       await _createM4V6Tables(m);
+      await _createM4V7Tables(m);
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -54,6 +55,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await _createM4V6Tables(m);
+      }
+      if (from < 7) {
+        await _createM4V7Tables(m);
       }
     },
   );
@@ -216,6 +220,17 @@ class AppDatabase extends _$AppDatabase {
         ],
       );
     }
+  }
+
+  Future<void> _createM4V7Tables(Migrator m) async {
+    await m.database.customStatement('''
+      CREATE TABLE workout_session_drafts (
+        routine_id TEXT NOT NULL PRIMARY KEY,
+        started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        session_json TEXT NOT NULL
+      )
+    ''');
   }
 
   /// Opens the encrypted database using the key stored in Android Keystore.

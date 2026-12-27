@@ -50,36 +50,53 @@ void main() {
   testWidgets('shows real channel results and expands app usage inline', (
     tester,
   ) async {
+    final start = DateTime.now().subtract(const Duration(hours: 3));
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
           if (call.method == 'hasUsageAccess') return true;
           if (call.method == 'getDailyUsage') {
-            return [
-              {
-                'packageName': 'com.instagram.android',
-                'name': 'Instagram',
-                'usageMs': 7200000,
-                'iconBase64': '',
-                'hourlyMs': List<int>.generate(
-                  24,
-                  (i) => i == 15 ? 1800000 : 0,
-                ),
-                'timeline': [
-                  {'at': 1798282800000, 'label': 'App opened'},
-                  {'at': 1798286400000, 'label': 'App left foreground'},
-                ],
-              },
-              {
-                'packageName': 'com.google.android.youtube',
-                'name': 'YouTube',
-                'usageMs': 3600000,
-                'iconBase64': '',
-                'hourlyMs': List<int>.generate(
-                  24,
-                  (i) => i == 18 ? 2400000 : 0,
-                ),
-              },
-            ];
+            return {
+              'apps': [
+                {
+                  'packageName': 'com.instagram.android',
+                  'name': 'Instagram',
+                  'iconBase64': '',
+                },
+                {
+                  'packageName': 'com.google.android.youtube',
+                  'name': 'YouTube',
+                  'iconBase64': '',
+                },
+              ],
+              'events': [
+                {
+                  'at': start.millisecondsSinceEpoch,
+                  'packageName': 'com.instagram.android',
+                  'type': 1,
+                },
+                {
+                  'at': start
+                      .add(const Duration(hours: 2))
+                      .millisecondsSinceEpoch,
+                  'packageName': 'com.instagram.android',
+                  'type': 2,
+                },
+                {
+                  'at': start
+                      .add(const Duration(hours: 2))
+                      .millisecondsSinceEpoch,
+                  'packageName': 'com.google.android.youtube',
+                  'type': 1,
+                },
+                {
+                  'at': start
+                      .add(const Duration(hours: 3))
+                      .millisecondsSinceEpoch,
+                  'packageName': 'com.google.android.youtube',
+                  'type': 2,
+                },
+              ],
+            };
           }
           return null;
         });
@@ -109,12 +126,26 @@ void main() {
     await tester.tap(find.text('Instagram'));
     await tester.pumpAndSettle();
     expect(find.text('Usage details: 2h 0m total'), findsOneWidget);
-    expect(find.text('Hourly usage'), findsOneWidget);
-    expect(find.text('Available usage events'), findsOneWidget);
-    expect(find.textContaining('App opened'), findsOneWidget);
-    expect(find.textContaining('Daily comparison unavailable'), findsOneWidget);
+    expect(find.text("Today's hourly usage"), findsOneWidget);
+    expect(
+      find.textContaining('Shows how much time you spent using this app'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Daily'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily usage · last 7 days'), findsOneWidget);
+    await tester.tap(find.text('Hourly'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Refresh usage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh usage'));
+    await tester.pumpAndSettle();
+    expect(find.text('3h 0m'), findsOneWidget);
+    expect(find.text('Usage details: 2h 0m total'), findsOneWidget);
+    await tester.ensureVisible(find.text('Instagram'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Instagram'));
     await tester.pumpAndSettle();
-    expect(find.text('Hourly usage'), findsNothing);
+    expect(find.text("Today's hourly usage"), findsNothing);
   });
 }

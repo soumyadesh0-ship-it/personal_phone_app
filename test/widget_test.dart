@@ -114,28 +114,18 @@ void main() {
       );
       expect(find.text('Most used: Study'), findsOneWidget);
 
-      // Verify Workout logs a session and displays it in history.
+      // Verify Workout opens directly into the routine checklist.
       await tester.tap(find.text('Workout'));
       await tester.pumpAndSettle();
-      expect(find.text('Log a workout'), findsOneWidget);
-      await tester.tap(find.text('Log a workout'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, 'Push-up ladder');
-      await tester.drag(
-        find.byType(SingleChildScrollView),
-        const Offset(0, -500),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Save Workout'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save Workout'));
-      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Push-up ladder'),
+        find.text('Guided Workout Routine'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Push-up ladder'), findsOneWidget);
+      expect(find.text('Guided Workout Routine'), findsOneWidget);
+      expect(find.text('Bodyweight squats'), findsWidgets);
+      expect(find.byType(Checkbox), findsWidgets);
+      expect(find.text('Log a workout'), findsNothing);
 
       // Open Settings and switch theme to Dark, confirming persistence.
       await tester.tap(find.byTooltip('Settings & appearance'));

@@ -161,67 +161,53 @@ class MainActivity : FlutterFragmentActivity() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    private fun readUsage(days: Int): List<Map<String, Any>> {
+    private fun readUsage(days: Int): Map<String, Any> {
         val end = System.currentTimeMillis()
-        val start = if (days == 1) {
-            Calendar.getInstance().apply { timeInMillis = end; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-        } else end - days * 24L * 60 * 60 * 1000
+        val today = Calendar.getInstance().apply {
+            timeInMillis = end
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val firstDay = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -(days - 1)) }
+        // One prior local day is used only to seed an app already foregrounded
+        // at the selected period's first midnight. Flutter clips all intervals.
+        val queryStart = (firstDay.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
         val manager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val visible = packageManager.queryIntentActivities(launcher, 0).associateBy { it.activityInfo.packageName }
-        val details = readUsageDetails(manager, start, end)
-        return stats.filter { it.totalTimeInForeground > 0 && visible.containsKey(it.packageName) }
-            .groupBy { it.packageName }.map { (pkg, entries) ->
-                val app = visible[pkg]!!
-                mapOf("packageName" to pkg, "name" to app.loadLabel(packageManager).toString(),
-                    "usageMs" to entries.sumOf { it.totalTimeInForeground },
-                    "iconBase64" to appIcon(pkg),
-                    "hourlyMs" to (details[pkg]?.get("hourlyMs") ?: List(24) { 0L }),
-                    "timeline" to (details[pkg]?.get("timeline") ?: emptyList<Map<String, Any>>()))
-            }.sortedByDescending { it["usageMs"] as Long }
-    }
-
-    private fun readUsageDetails(manager: UsageStatsManager, start: Long, end: Long): Map<String, Map<String, Any>> {
-        val hourly = mutableMapOf<String, MutableList<Long>>()
-        val timeline = mutableMapOf<String, MutableList<Map<String, Any>>>()
-        val events = manager.queryEvents(start, end)
-        val event = UsageEvents.Event()
-        var activePackage: String? = null
-        var activeSince = 0L
-        fun addSegment(pkg: String?, from: Long, until: Long) {
-            if (pkg == null || until <= from) return
-            val buckets = hourly.getOrPut(pkg) { MutableList(24) { 0L } }
-            var cursor = from
-            while (cursor < until) {
-                val nextHour = Calendar.getInstance().apply { timeInMillis = cursor; add(Calendar.HOUR_OF_DAY, 1); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-                val hourEnd = minOf(until, nextHour)
-                val hour = Calendar.getInstance().apply { timeInMillis = cursor }.get(Calendar.HOUR_OF_DAY)
-                buckets[hour] += hourEnd - cursor
-                cursor = hourEnd
-            }
+        val apps = visible.map { (pkg, app) ->
+            mapOf(
+                "packageName" to pkg,
+                "name" to app.loadLabel(packageManager).toString(),
+                "iconBase64" to appIcon(pkg),
+            )
         }
+        val rawEvents = mutableListOf<Map<String, Any>>()
+        val events = manager.queryEvents(queryStart, end)
+        val event = UsageEvents.Event()
+        val foregroundTypes = setOf(
+            UsageEvents.Event.MOVE_TO_FOREGROUND,
+            UsageEvents.Event.MOVE_TO_BACKGROUND,
+            UsageEvents.Event.ACTIVITY_RESUMED,
+            UsageEvents.Event.ACTIVITY_PAUSED,
+            UsageEvents.Event.ACTIVITY_STOPPED,
+            UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+        )
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val type = event.eventType
-            if (type == UsageEvents.Event.ACTIVITY_RESUMED || type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                timeline.getOrPut(event.packageName) { mutableListOf() }.add(mapOf("at" to event.timeStamp, "label" to "App opened"))
-            } else if (type == UsageEvents.Event.ACTIVITY_PAUSED || type == UsageEvents.Event.ACTIVITY_STOPPED || type == UsageEvents.Event.MOVE_TO_BACKGROUND) {
-                timeline.getOrPut(event.packageName) { mutableListOf() }.add(mapOf("at" to event.timeStamp, "label" to "App left foreground"))
-            }
-            if (type == UsageEvents.Event.ACTIVITY_RESUMED || type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                addSegment(activePackage, activeSince, event.timeStamp)
-                activePackage = event.packageName
-                activeSince = event.timeStamp
-            } else if (type == UsageEvents.Event.ACTIVITY_PAUSED || type == UsageEvents.Event.ACTIVITY_STOPPED || type == UsageEvents.Event.MOVE_TO_BACKGROUND) {
-                if (activePackage == event.packageName) addSegment(activePackage, activeSince, event.timeStamp)
-                activePackage = null
+            if (event.eventType in foregroundTypes) {
+                rawEvents.add(
+                    mapOf(
+                        "at" to event.timeStamp,
+                        "packageName" to (event.packageName ?: ""),
+                        "type" to event.eventType,
+                    ),
+                )
             }
         }
-        addSegment(activePackage, activeSince, end)
-        return (hourly.keys + timeline.keys).associateWith { pkg ->
-            mapOf("hourlyMs" to (hourly[pkg] ?: List(24) { 0L }), "timeline" to (timeline[pkg] ?: mutableListOf()).takeLast(12))
-        }
+        return mapOf("apps" to apps, "events" to rawEvents)
     }
 
     private fun appIcon(pkg: String): String {

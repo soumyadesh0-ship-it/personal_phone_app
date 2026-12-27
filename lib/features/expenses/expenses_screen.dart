@@ -252,6 +252,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
           title: Text(existing == null ? 'Add expense' : 'Edit expense'),
           content: SizedBox(
             width: 420,
@@ -262,16 +267,23 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   TextField(
                     controller: amount,
                     autofocus: true,
+                    scrollPadding: const EdgeInsets.only(bottom: 140),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     decoration: const InputDecoration(
                       labelText: 'Amount',
                       prefixText: '₹ ',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 18,
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: description,
+                    scrollPadding: const EdgeInsets.only(bottom: 140),
                     decoration: const InputDecoration(
                       labelText: 'What was it for?',
                     ),

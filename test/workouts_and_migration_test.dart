@@ -12,7 +12,7 @@ import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
 void main() {
   test(
-    'migrates encrypted v1 database to v6 preserving existing records',
+    'migrates encrypted v1 database to v7 preserving existing records',
     () async {
       final tempDir = await Directory.systemTemp.createTemp('ppa_mig_test_');
       final dbFile = File(p.join(tempDir.path, 'legacy_v1.sqlite'));
@@ -43,7 +43,7 @@ void main() {
         rawDb.execute('PRAGMA user_version = 1;');
         rawDb.close();
 
-        // Open with AppDatabase (schemaVersion 2) and verify safe migration.
+        // Open with the current AppDatabase schema and verify safe migration.
         final db = AppDatabase.forTesting(
           AppDatabase.openEncryptedExecutor(file: dbFile, hexKey: key),
           databaseFile: dbFile,
@@ -68,6 +68,7 @@ void main() {
             'expenses',
             'workout_routines',
             'routine_exercises',
+            'workout_session_drafts',
           ]),
         );
         final activityCount = await db

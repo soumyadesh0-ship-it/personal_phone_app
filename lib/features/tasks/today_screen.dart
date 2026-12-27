@@ -12,6 +12,7 @@ import '../wellbeing/mood_tracker.dart';
 import '../wellbeing/today_screen_time.dart';
 import '../wellbeing/activities_screen.dart';
 import '../expenses/expenses_screen.dart';
+import '../calendar/activity_calendar_screen.dart';
 
 /// Main personal dashboard displaying real daily activity from entries and
 /// workouts, quick shortcuts, and recent captures.
@@ -224,26 +225,33 @@ class TodayScreen extends StatelessWidget {
                 Text('Your Space', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 8),
                 MoodTracker(database: database),
-                const SizedBox(height: 18),
-
-                Text('Daily inspiration', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 PlayfulCard(
-                  color: AppPalette.softTint(AppPalette.lavender, brightness),
-                  padding: const EdgeInsets.all(18),
+                  onTap: () => Navigator.of(context).push(
+                    PlayfulPageRoute<void>(
+                      builder: (_) => ActivityCalendarScreen(
+                        database: database,
+                        entriesRepository: entriesRepository,
+                        workoutsRepository: workoutsRepository,
+                      ),
+                    ),
+                  ),
+                  color: AppPalette.softTint(AppPalette.skyBlue, brightness),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: [
-                      const MoodCharacter(
-                        kind: CharacterKind.calmSquircle,
-                        size: 38,
-                      ),
+                      const Icon(Icons.calendar_month_rounded),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'A small step still moves you forward.',
+                          'Activity calendar',
                           style: theme.textTheme.titleSmall,
                         ),
                       ),
+                      const Icon(Icons.chevron_right_rounded),
                     ],
                   ),
                 ),

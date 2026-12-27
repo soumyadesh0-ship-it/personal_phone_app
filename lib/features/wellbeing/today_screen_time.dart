@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:intl/intl.dart';
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,7 +77,7 @@ class _TodayScreenTimeState extends State<TodayScreenTime>
         }
         return;
       }
-      final apps = await _service.fetch(days: 1);
+      final apps = await _service.fetch(days: 7);
       if (mounted) {
         setState(() {
           _allowed = true;
@@ -203,7 +204,8 @@ class _TodayScreenTimeState extends State<TodayScreenTime>
                       children: [
                         Expanded(
                           child: Text(
-                            'Today so far',
+                            DateFormat('Today · EEE, d MMM')
+                                .format(DateTime.now()),
                             style: theme.textTheme.titleSmall,
                           ),
                         ),
@@ -215,14 +217,17 @@ class _TodayScreenTimeState extends State<TodayScreenTime>
                     ),
                     if (_updated != null)
                       Text(
-                        'Updated ${TimeOfDay.fromDateTime(_updated!).format(context)}',
+                        'Updated through ${DateFormat('h:mm a').format(_updated!)}',
                         style: theme.textTheme.labelSmall,
                       ),
+                    Text(
+                      'Android may report recent use with a short delay.',
+                      style: theme.textTheme.labelSmall,
+                    ),
                     const SizedBox(height: 7),
                     for (final app in (_showAll ? _apps : _apps.take(5))) ...[
                       _AppUsageTile(
                         app: app,
-                        total: total,
                         expanded: _expanded == app.packageName,
                         database: widget.database,
                         entries: widget.entries,
@@ -263,7 +268,6 @@ class _TodayScreenTimeState extends State<TodayScreenTime>
 class _AppUsageTile extends StatelessWidget {
   const _AppUsageTile({
     required this.app,
-    required this.total,
     required this.expanded,
     required this.database,
     required this.entries,
@@ -271,7 +275,6 @@ class _AppUsageTile extends StatelessWidget {
     required this.onToggle,
   });
   final AppUsage app;
-  final Duration total;
   final bool expanded;
   final AppDatabase database;
   final List<EntryItem> entries;
@@ -281,9 +284,6 @@ class _AppUsageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final share = total.inMilliseconds == 0
-        ? 0.0
-        : app.usage.inMilliseconds / total.inMilliseconds;
     return Material(
       color: theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(16),
@@ -322,8 +322,6 @@ class _AppUsageTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall,
                         ),
-                        const SizedBox(height: 4),
-                        LinearProgressIndicator(value: share.clamp(0, 1)),
                       ],
                     ),
                   ),
@@ -369,6 +367,21 @@ class _AppUsageDetailsState extends State<_AppUsageDetails> {
   List<Map<String, Object?>> _activities = const [];
   String? _mood;
   bool _loaded = false;
+  String _graphMode = 'Hourly';
+  int? _selectedBar;
+
+  String _durationAxisLabel(Duration value) {
+    if (value.inHours > 0) return '${value.inHours}h';
+    return '${value.inMinutes}m';
+  }
+
+  String _hourLabel(int hour) {
+    final normalized = hour % 24;
+    final suffix = normalized < 12 ? 'AM' : 'PM';
+    final displayHour = normalized % 12 == 0 ? 12 : normalized % 12;
+    return '$displayHour $suffix';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -478,10 +491,14 @@ class _AppUsageDetailsState extends State<_AppUsageDetails> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hourly = widget.app.hourly;
-    final maxMs = hourly.fold<int>(
+    final daily = widget.app.daily;
+    final values = _graphMode == 'Hourly'
+        ? hourly
+        : daily.map((day) => day.usage).toList(growable: false);
+    final maxMs = values.fold<int>(
       0,
-      (maxValue, value) =>
-          value.inMilliseconds > maxValue ? value.inMilliseconds : maxValue,
+      (maximum, value) =>
+          value.inMilliseconds > maximum ? value.inMilliseconds : maximum,
     );
     final capture = widget.entries.isEmpty ? null : widget.entries.first;
     return Padding(
@@ -494,70 +511,156 @@ class _AppUsageDetailsState extends State<_AppUsageDetails> {
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 10),
-          Text('Hourly usage', style: theme.textTheme.labelMedium),
-          const SizedBox(height: 4),
-          if (maxMs == 0)
-            Text(
-              'Android did not provide enough usage events for an hourly breakdown.',
-              style: theme.textTheme.bodySmall,
-            )
-          else
-            SizedBox(
-              height: 76,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var hour = 0; hour < 24; hour++)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 1),
-                        child: Tooltip(
-                          message:
-                              '${hour.toString().padLeft(2, '0')}:00 · ${formatDuration(hourly[hour])}',
-                          child: Container(
-                            height:
-                                8 + 62 * hourly[hour].inMilliseconds / maxMs,
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary
-                                  .withValues(
-                                    alpha: hourly[hour].inMilliseconds == 0
-                                        ? 0.16
-                                        : 0.82,
-                                  ),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'Hourly', label: Text('Hourly')),
+              ButtonSegment(value: 'Daily', label: Text('Daily')),
+            ],
+            selected: {_graphMode},
+            onSelectionChanged: (selection) => setState(() {
+              _graphMode = selection.first;
+              _selectedBar = null;
+            }),
+          ),
+          const SizedBox(height: 8),
           Text(
-            'Hourly bars are derived from Android foreground/background usage events. Event history can be incomplete.',
+            _graphMode == 'Hourly'
+                ? "Today's hourly usage"
+                : 'Daily usage · last ${daily.length} days',
+            style: theme.textTheme.labelLarge,
+          ),
+          Text(
+            _graphMode == 'Hourly'
+                ? 'Shows how much time you spent using this app during each hour today.'
+                : 'Total time using this app on each local calendar day.',
             style: theme.textTheme.labelSmall,
           ),
           const SizedBox(height: 8),
-          Text('Available usage events', style: theme.textTheme.labelMedium),
-          if (widget.app.timeline.isEmpty)
+          if (maxMs == 0)
             Text(
-              'Android did not return a timeline for this app today.',
+              'Android has not returned usage intervals for this view yet.',
               style: theme.textTheme.bodySmall,
             )
           else
-            for (final event in widget.app.timeline.reversed.take(5))
-              Padding(
-                padding: const EdgeInsets.only(top: 3),
-                child: Text(
-                  '${TimeOfDay.fromDateTime(event.at).format(context)} · ${event.label}',
-                  style: theme.textTheme.bodySmall,
+            Column(
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 34,
+                      child: Text(
+                        _durationAxisLabel(Duration(milliseconds: maxMs)),
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    ),
+                    Expanded(
+                      child: SizedBox(
+                        height: 124,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (var index = 0; index < values.length; index++)
+                              Expanded(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () =>
+                                      setState(() => _selectedBar = index),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 1,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 120,
+                                        ),
+                                        height: values[index] == Duration.zero
+                                            ? 2
+                                            : 6 +
+                                                  96 *
+                                                      values[index]
+                                                          .inMilliseconds /
+                                                      maxMs,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                              .withValues(
+                                                alpha:
+                                                    values[index] ==
+                                                        Duration.zero
+                                                    ? 0.18
+                                                    : 0.84,
+                                              ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          border: _selectedBar == index
+                                              ? Border.all(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurface,
+                                                  width: 1,
+                                                )
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-          const SizedBox(height: 8),
-          Text(
-            'Daily comparison unavailable: Android did not provide a matching prior-day aggregate in this view.',
-            style: theme.textTheme.bodySmall,
-          ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    const SizedBox(width: 34),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: _graphMode == 'Hourly'
+                            ? [
+                                for (final hour in [0, 6, 9, 12, 15, 18, 21])
+                                  Text(
+                                    _hourLabel(hour),
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                              ]
+                            : [
+                                for (var i = 0; i < daily.length; i++)
+                                  Text(
+                                    DateFormat('E').format(daily[i].date),
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                              ],
+                      ),
+                    ),
+                  ],
+                ),
+                if (_selectedBar != null && _selectedBar! < values.length)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      _graphMode == 'Hourly'
+                          ? '${_hourLabel(_selectedBar!)}–${_hourLabel((_selectedBar! + 1) % 24)} · ${formatDuration(values[_selectedBar!])}'
+                          : '${DateFormat('EEE, d MMM').format(daily[_selectedBar!].date)} · ${formatDuration(values[_selectedBar!])}',
+                      style: theme.textTheme.labelMedium,
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Usage duration',
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 12),
           Text('Ideas for this time', style: theme.textTheme.titleSmall),
           if (_mood != null)

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Variable;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -141,7 +144,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         const SizedBox(height: 6),
                         Text(
                           stats.todaySessions == 0
-                              ? 'Ready to move?'
+                              ? 'No workout logged today yet.'
                               : '${stats.todayMinutes} min logged',
                           style: theme.textTheme.headlineSmall?.copyWith(
                             color: AppPalette.charcoal,
@@ -150,7 +153,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         const SizedBox(height: 2),
                         Text(
                           stats.todaySessions == 0
-                              ? 'No session logged today yet.'
+                              ? 'Complete a routine below to record today’s workout.'
                               : '${stats.todaySessions} ${stats.todaySessions == 1 ? 'session' : 'sessions'} completed today',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppPalette.charcoal.withValues(alpha: 0.8),
@@ -163,47 +166,35 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            PillActionButton(
-              label: 'Log a workout',
-              icon: Icons.add_rounded,
-              onPressed: _openCreateForm,
+            const SizedBox(height: 14),
+            if (stats.todaySessions > 0)
+              _TodayWorkoutDetails(workouts: allWorkouts),
+            _WorkoutStatTile(
+              label: "This Week's Analysis",
+              value: '${stats.weeklySessions} workouts',
+              subtitle: '${stats.weeklyMinutes} minutes completed',
+              accent: AppPalette.lime,
             ),
             const SizedBox(height: 8),
-            PillActionButton(
-              label: 'Start a guided routine',
-              icon: Icons.checklist_rounded,
-              onPressed: () => Navigator.of(context).push(
-                PlayfulPageRoute<void>(
-                  builder: (_) => GuidedWorkoutsScreen(
-                    database: widget.database,
-                    workoutsRepository: widget.repository,
-                  ),
-                ),
-              ),
+            _WorkoutStatTile(
+              label: 'All-Time Analysis',
+              value: '${stats.totalSessions} workouts',
+              subtitle: '${stats.totalMinutes} minutes completed',
+              accent: AppPalette.yellow,
             ),
             const SizedBox(height: 18),
-
-            // Key real statistics
-            Row(
-              children: [
-                Expanded(
-                  child: _WorkoutStatTile(
-                    label: 'This week',
-                    value: '${stats.weeklySessions}',
-                    subtitle: '${stats.weeklyMinutes} min',
-                    accent: AppPalette.lime,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _WorkoutStatTile(
-                    label: 'All time',
-                    value: '${stats.totalSessions}',
-                    subtitle: '${stats.totalMinutes} min',
-                    accent: AppPalette.yellow,
-                  ),
-                ),
-              ],
+            _GuidedRoutineDashboard(
+              database: widget.database,
+              repository: widget.repository,
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _openCreateForm,
+                icon: const Icon(Icons.edit_note_rounded),
+                label: const Text('Add a manual workout record'),
+              ),
             ),
             const SizedBox(height: 18),
 
@@ -449,6 +440,296 @@ class _WorkoutStatTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TodayWorkoutDetails extends StatelessWidget {
+  const _TodayWorkoutDetails({required this.workouts});
+  final List<WorkoutItem> workouts;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = DateTime.now();
+    final sessions = workouts.where((workout) {
+      final date = workout.workoutDate.toLocal();
+      return date.year == today.year &&
+          date.month == today.month &&
+          date.day == today.day;
+    }).toList();
+    final guided = sessions.where((workout) {
+      try {
+        return jsonDecode(workout.notes) is Map &&
+            (jsonDecode(workout.notes) as Map)['guided'] == true;
+      } catch (_) {
+        return false;
+      }
+    }).toList();
+    final latest = guided.isEmpty ? null : guided.first;
+    Map<String, Object?> data = const {};
+    if (latest != null) {
+      try {
+        data = Map<String, Object?>.from(jsonDecode(latest.notes) as Map);
+      } catch (_) {}
+    }
+    final sets = data['sets'] is Map ? data['sets'] as Map : const {};
+    final completedSets = sets.values.fold<int>(
+      0,
+      (total, value) => total + (value is List ? value.length : 0),
+    );
+    final exerciseNames =
+        (data['exerciseNames'] as List?)?.whereType<String>().toList() ??
+        const <String>[];
+    final completedExercises = exerciseNames.isEmpty
+        ? sets.values.where((value) => value is List && value.isNotEmpty).length
+        : exerciseNames.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: PlayfulCard(
+        color: AppPalette.softTint(
+          AppPalette.coral,
+          Theme.of(context).brightness,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Today's completion",
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '$completedExercises exercises · $completedSets sets completed',
+            ),
+            if (latest != null)
+              Text(
+                '${latest.durationMinutes} min · ${data['totalReps'] ?? 0} reps',
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GuidedRoutineDashboard extends StatefulWidget {
+  const _GuidedRoutineDashboard({
+    required this.database,
+    required this.repository,
+  });
+  final AppDatabase database;
+  final WorkoutsRepository repository;
+  @override
+  State<_GuidedRoutineDashboard> createState() =>
+      _GuidedRoutineDashboardState();
+}
+
+class _GuidedRoutineDashboardState extends State<_GuidedRoutineDashboard> {
+  late Future<List<Map<String, Object?>>> _routines;
+  String? _selectedId;
+  @override
+  void initState() {
+    super.initState();
+    _routines = _load();
+  }
+
+  Future<List<Map<String, Object?>>> _load() async {
+    final rows = await widget.database
+        .customSelect(
+          'SELECT id,name FROM workout_routines ORDER BY created_at',
+        )
+        .get();
+    final result = rows
+        .map((row) => Map<String, Object?>.from(row.data))
+        .toList();
+    if (result.isNotEmpty && !result.any((item) => item['id'] == _selectedId)) {
+      _selectedId = result.first['id']! as String;
+    }
+    return result;
+  }
+
+  Future<void> _manage() async {
+    await Navigator.of(context).push(
+      PlayfulPageRoute<void>(
+        builder: (_) => GuidedWorkoutsScreen(
+          database: widget.database,
+          workoutsRepository: widget.repository,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _routines = _load());
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FutureBuilder<List<Map<String, Object?>>>(
+        future: _routines,
+        builder: (context, snapshot) {
+          final routines = snapshot.data ?? const <Map<String, Object?>>[];
+          final selected = routines
+              .where((item) => item['id'] == _selectedId)
+              .firstOrNull;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Guided Workout Routine',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _manage,
+                    tooltip: 'Edit routines and exercises',
+                    icon: const Icon(Icons.tune_rounded),
+                  ),
+                ],
+              ),
+              if (snapshot.connectionState != ConnectionState.done)
+                const LinearProgressIndicator()
+              else if (selected == null)
+                PlayfulCard(
+                  child: TextButton.icon(
+                    onPressed: _manage,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Create a workout routine'),
+                  ),
+                )
+              else
+                _RoutineChecklistPreview(
+                  key: ValueKey(selected['id']),
+                  routine: selected,
+                  database: widget.database,
+                  repository: widget.repository,
+                  routines: routines,
+                  onSelect: (id) => setState(() => _selectedId = id),
+                ),
+            ],
+          );
+        },
+      );
+}
+
+class _RoutineChecklistPreview extends StatefulWidget {
+  const _RoutineChecklistPreview({
+    super.key,
+    required this.routine,
+    required this.database,
+    required this.repository,
+    required this.routines,
+    required this.onSelect,
+  });
+  final Map<String, Object?> routine;
+  final AppDatabase database;
+  final WorkoutsRepository repository;
+  final List<Map<String, Object?>> routines;
+  final ValueChanged<String> onSelect;
+  @override
+  State<_RoutineChecklistPreview> createState() =>
+      _RoutineChecklistPreviewState();
+}
+
+class _RoutineChecklistPreviewState extends State<_RoutineChecklistPreview> {
+  late Future<List<Map<String, Object?>>> _exercises;
+  @override
+  void initState() {
+    super.initState();
+    _exercises = _load();
+  }
+
+  Future<List<Map<String, Object?>>> _load() async {
+    final rows = await widget.database
+        .customSelect(
+          'SELECT * FROM routine_exercises WHERE routine_id=? ORDER BY position',
+          variables: [Variable<String>(widget.routine['id']! as String)],
+        )
+        .get();
+    return rows.map((row) => Map<String, Object?>.from(row.data)).toList();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<List<Map<String, Object?>>>(
+    future: _exercises,
+    builder: (context, snapshot) {
+      final exercises = snapshot.data ?? const <Map<String, Object?>>[];
+      return PlayfulCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.routines.length > 1)
+              DropdownButton<String>(
+                isExpanded: true,
+                value: widget.routine['id']! as String,
+                items: [
+                  for (final routine in widget.routines)
+                    DropdownMenuItem(
+                      value: routine['id']! as String,
+                      child: Text(routine['name']! as String),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) widget.onSelect(value);
+                },
+              )
+            else
+              Text(
+                widget.routine['name']! as String,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            if (snapshot.connectionState != ConnectionState.done)
+              const LinearProgressIndicator()
+            else if (exercises.isEmpty)
+              const Text('This routine has no exercises yet.')
+            else
+              for (final exercise in exercises)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.radio_button_unchecked_rounded,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          exercise['name']! as String,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                      Text(
+                        '${exercise['set_count']} × ${exercise['reps_per_set']}',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 12),
+            if (exercises.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Divider(),
+              Text(
+                'Set-by-set workout controls',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 6),
+              GuidedSessionScreen(
+                key: ValueKey('inline-${widget.routine['id']}'),
+                database: widget.database,
+                repository: widget.repository,
+                routineId: widget.routine['id']! as String,
+                routineName: widget.routine['name']! as String,
+                embedded: true,
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _MonthlyTrendCard extends StatelessWidget {
