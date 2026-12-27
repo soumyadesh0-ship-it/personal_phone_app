@@ -18,6 +18,7 @@ class ActivitiesScreen extends StatefulWidget {
 class _ActivitiesScreenState extends State<ActivitiesScreen> {
   List<Map<String, Object?>> _activities = const [];
   final Map<String, int> _todaySeconds = {};
+  final Map<String, int> _weekSeconds = {};
   bool _loading = true;
   @override
   void initState() {
@@ -26,26 +27,40 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
   }
 
   Future<void> _load() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = today.subtract(
+      Duration(days: today.weekday - DateTime.monday),
+    );
     final rows = await widget.database
         .customSelect('SELECT * FROM personal_activities ORDER BY name')
         .get();
-    final dayStart = DateTime(
-      DateTime.now().year,
-      DateTime.now().month,
-      DateTime.now().day,
-    ).millisecondsSinceEpoch;
     final sums = await widget.database
         .customSelect(
-          'SELECT activity_id, SUM(duration_seconds) AS total FROM activity_sessions WHERE started_at >= ? AND ended_at IS NOT NULL GROUP BY activity_id',
-          variables: [Variable<int>(dayStart)],
+          '''SELECT activity_id,
+            SUM(CASE WHEN started_at >= ? THEN duration_seconds ELSE 0 END) AS today_total,
+            SUM(duration_seconds) AS week_total
+            FROM activity_sessions WHERE started_at >= ? AND started_at < ?
+              AND ended_at IS NOT NULL GROUP BY activity_id''',
+          variables: [
+            Variable<int>(today.millisecondsSinceEpoch),
+            Variable<int>(monday.millisecondsSinceEpoch),
+            Variable<int>(now.millisecondsSinceEpoch),
+          ],
         )
         .get();
     if (!mounted) return;
     setState(() {
       _activities = rows.map((r) => Map<String, Object?>.from(r.data)).toList();
       _todaySeconds.clear();
+      _weekSeconds.clear();
       for (final row in sums) {
-        _todaySeconds[row.read<String>('activity_id')] = row.read<int>('total');
+        _todaySeconds[row.read<String>('activity_id')] = row.read<int>(
+          'today_total',
+        );
+        _weekSeconds[row.read<String>('activity_id')] = row.read<int>(
+          'week_total',
+        );
       }
       _loading = false;
     });
@@ -59,72 +74,89 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     final target = TextEditingController(
       text: '${item?['target_minutes'] ?? 20}',
     );
-    final result = await showDialog<(String, String, int)?>(
+    var period = item?['goal_period'] as String? ?? 'daily';
+    final result = await showDialog<(String, String, int, String)?>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(item == null ? 'Add an activity' : 'Edit activity'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            TextField(
-              controller: category,
-              decoration: const InputDecoration(labelText: 'Category'),
-            ),
-            TextField(
-              controller: target,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Daily target in minutes',
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(item == null ? 'Add an activity' : 'Edit activity'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Name'),
               ),
+              TextField(
+                controller: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+              ),
+              TextField(
+                controller: target,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Target duration in minutes',
+                ),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: period,
+                decoration: const InputDecoration(labelText: 'Goal period'),
+                items: const [
+                  DropdownMenuItem(value: 'daily', child: Text('Daily')),
+                  DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                ],
+                onChanged: (value) => setDialogState(
+                  () => period = value ?? 'daily',
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final minutes = int.tryParse(target.text) ?? 20;
+                if (name.text.trim().isNotEmpty && minutes > 0) {
+                  Navigator.pop(context, (
+                    name.text.trim(),
+                    category.text.trim(),
+                    minutes,
+                    period,
+                  ));
+                }
+              },
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final minutes = int.tryParse(target.text) ?? 20;
-              if (name.text.trim().isNotEmpty && minutes > 0) {
-                Navigator.pop(context, (
-                  name.text.trim(),
-                  category.text.trim(),
-                  minutes,
-                ));
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
     if (result == null) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (item == null) {
       await widget.database.customStatement(
-        'INSERT INTO personal_activities(id,name,category,target_minutes,created_at) VALUES(?,?,?,?,?)',
+        'INSERT INTO personal_activities(id,name,category,target_minutes,goal_period,created_at) VALUES(?,?,?,?,?,?)',
         [
           const Uuid().v4(),
           result.$1,
           result.$2.isEmpty ? 'Personal' : result.$2,
           result.$3,
+          result.$4,
           now,
         ],
       );
     } else {
       await widget.database.customStatement(
-        'UPDATE personal_activities SET name=?, category=?, target_minutes=? WHERE id=?',
+        'UPDATE personal_activities SET name=?, category=?, target_minutes=?, goal_period=? WHERE id=?',
         [
           result.$1,
           result.$2.isEmpty ? 'Personal' : result.$2,
           result.$3,
+          result.$4,
           item['id'],
         ],
       );
@@ -215,8 +247,12 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                     Builder(
                       builder: (context) {
                         final id = item['id']! as String;
+                        final period = item['goal_period'] as String? ?? 'daily';
                         final completed = (_todaySeconds[id] ?? 0) ~/ 60;
                         final target = item['target_minutes']! as int;
+                        final shownCompleted = period == 'weekly'
+                            ? (_weekSeconds[id] ?? 0) ~/ 60
+                            : completed;
                         return PlayfulCard(
                           padding: const EdgeInsets.all(15),
                           child: Column(
@@ -269,11 +305,13 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
                               ),
                               const SizedBox(height: 9),
                               LinearProgressIndicator(
-                                value: (completed / target).clamp(0, 1),
+                              value: (shownCompleted / target).clamp(0, 1),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '$completed of $target min today',
+                                period == 'weekly'
+                                    ? '$shownCompleted of $target min this week'
+                                    : '$shownCompleted of $target min today',
                                 style: theme.textTheme.labelSmall,
                               ),
                               Align(
