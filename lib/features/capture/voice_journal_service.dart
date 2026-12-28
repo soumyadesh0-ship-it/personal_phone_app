@@ -20,6 +20,11 @@ class VoiceJournalService {
   Future<String?> stop() => _channel.invokeMethod<String>('stopRecording');
   Future<void> play(String path) =>
       _channel.invokeMethod<void>('playRecording', {'path': path});
+  Future<Duration> duration(String path) async => Duration(
+    milliseconds:
+        await _channel.invokeMethod<int>('recordingDuration', {'path': path}) ??
+        0,
+  );
   Future<String?> rename(String path, String name) => _channel
       .invokeMethod<String>('renameRecording', {'path': path, 'name': name});
   Future<String?> encrypt(String path) {
@@ -33,10 +38,19 @@ class VoiceJournalService {
       }) ??
       false;
   Future<void> stopPlayback() => _channel.invokeMethod<void>('stopPlayback');
-  void listenForTranscript(void Function(String) onTranscript) {
+  Future<void> pausePlayback() => _channel.invokeMethod<void>('pausePlayback');
+  Future<void> resumePlayback() =>
+      _channel.invokeMethod<void>('resumePlayback');
+  void listenForTranscript(
+    void Function(String) onTranscript, {
+    void Function(String)? onStatus,
+  }) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'transcript' && call.arguments is String) {
         onTranscript(call.arguments as String);
+      } else if (call.method == 'transcriptionStatus' &&
+          call.arguments is String) {
+        onStatus?.call(call.arguments as String);
       }
     });
   }

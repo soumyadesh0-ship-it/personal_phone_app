@@ -93,6 +93,21 @@ class MainActivity : FlutterFragmentActivity() {
                     try { playVoiceRecording(call.argument<String>("path") ?: ""); result.success(null) }
                     catch (error: Exception) { result.error("playback", error.message ?: "Recording is unavailable", null) }
                 }
+                "recordingDuration" -> {
+                    try {
+                        val source = java.io.File(call.argument<String>("path") ?: "")
+                        require(source.isFile) { "Recording is missing" }
+                        val playable = if (source.name.endsWith(".enc")) decryptAudioToCache(source) else source
+                        try {
+                            val metadata = android.media.MediaMetadataRetriever()
+                            metadata.setDataSource(playable.absolutePath)
+                            result.success(metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L)
+                            metadata.release()
+                        } finally { if (playable != source) playable.delete() }
+                    } catch (error: Exception) { result.error("duration", error.message ?: "Duration is unavailable", null) }
+                }
+                "pausePlayback" -> { if (player?.isPlaying == true) player?.pause(); result.success(null) }
+                "resumePlayback" -> { player?.start(); result.success(null) }
                 "encryptRecording" -> {
                     try { result.success(encryptAudio(call.argument<String>("path") ?: "")) }
                     catch (error: Exception) { result.error("encrypt", error.message ?: "Audio encryption failed", null) }
@@ -158,7 +173,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun startOnDeviceRecognition() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            publishTranscriptionStatus("unavailable")
+            return
+        }
         try {
             val localRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer = localRecognizer
@@ -168,9 +186,11 @@ class MainActivity : FlutterFragmentActivity() {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onError(error: Int) {}
-                override fun onResults(results: Bundle?) { publishTranscript(results) }
-                override fun onPartialResults(partialResults: Bundle?) { publishTranscript(partialResults) }
+                override fun onError(error: Int) {
+                    publishTranscriptionStatus(if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "no_speech" else "failed")
+                }
+                override fun onResults(results: Bundle?) { publishTranscript(results, true) }
+                override fun onPartialResults(partialResults: Bundle?) { publishTranscript(partialResults, false) }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             localRecognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -178,13 +198,24 @@ class MainActivity : FlutterFragmentActivity() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             })
-        } catch (_: Exception) { recognizer?.destroy(); recognizer = null }
+        } catch (_: Exception) { recognizer?.destroy(); recognizer = null; publishTranscriptionStatus("unavailable") }
     }
 
-    private fun publishTranscript(results: Bundle?) {
+    private fun publishTranscript(results: Bundle?, final: Boolean) {
         val transcript = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
         if (!transcript.isNullOrBlank()) runOnUiThread {
-            methodEngine?.dartExecutor?.binaryMessenger?.let { MethodChannel(it, voiceChannel).invokeMethod("transcript", transcript) }
+            methodEngine?.dartExecutor?.binaryMessenger?.let {
+                MethodChannel(it, voiceChannel).invokeMethod("transcript", transcript)
+                if (final) MethodChannel(it, voiceChannel).invokeMethod("transcriptionStatus", "available")
+            }
+        }
+    }
+
+    private fun publishTranscriptionStatus(status: String) {
+        runOnUiThread {
+            methodEngine?.dartExecutor?.binaryMessenger?.let {
+                MethodChannel(it, voiceChannel).invokeMethod("transcriptionStatus", status)
+            }
         }
     }
 

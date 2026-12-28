@@ -149,6 +149,9 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
     setState(() => _isDeleting = true);
     try {
       await widget.repository.deleteEntry(_entry.id);
+      if (_entry.type == 'audio' && _entry.mediaPath != null) {
+        await _voice.deleteFile(_entry.mediaPath!);
+      }
       if (!mounted) return;
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context)
@@ -332,12 +335,30 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      SelectableText(
-                        entry.transcript,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          height: 1.55,
+                      if (entry.type == 'audio' &&
+                          entry.transcript == 'Voice note')
+                        Text(
+                          'No transcript was saved for this recording. You can add or edit its transcript below.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            height: 1.5,
+                          ),
+                        )
+                      else
+                        SelectableText(
+                          entry.transcript,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            height: 1.55,
+                          ),
                         ),
-                      ),
+                      if (entry.type == 'audio')
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _editEntry,
+                            icon: const Icon(Icons.edit_note_rounded),
+                            label: const Text('Edit transcript'),
+                          ),
+                        ),
                     ],
                   ),
                 ),

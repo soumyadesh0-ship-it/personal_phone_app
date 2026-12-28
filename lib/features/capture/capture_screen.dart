@@ -34,6 +34,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
   final Stopwatch _recordingClock = Stopwatch();
   Timer? _recordingTicker;
   Duration _recordingElapsed = Duration.zero;
+  String _transcriptionStatus = 'not_started';
 
   @override
   void dispose() {
@@ -52,17 +53,23 @@ class _CaptureScreenState extends State<CaptureScreen> {
   @override
   void initState() {
     super.initState();
-    _voice.listenForTranscript((text) {
-      if (!mounted) return;
-      setState(() {
-        final current = _textController.text.trim();
-        if (current.isEmpty) {
-          _textController.text = text;
-        } else if (!current.endsWith(text)) {
-          _textController.text = '$current $text';
-        }
-      });
-    });
+    _voice.listenForTranscript(
+      (text) {
+        if (!mounted) return;
+        setState(() {
+          final current = _textController.text.trim();
+          if (current.isEmpty) {
+            _textController.text = text;
+          } else if (!current.endsWith(text)) {
+            _textController.text = '$current $text';
+          }
+        });
+      },
+      onStatus: (status) {
+        if (!mounted) return;
+        setState(() => _transcriptionStatus = status);
+      },
+    );
   }
 
   Future<void> _startRecording() async {
@@ -91,6 +98,7 @@ class _CaptureScreenState extends State<CaptureScreen> {
         _recording = true;
         _paused = false;
         _recordingElapsed = Duration.zero;
+        _transcriptionStatus = 'transcribing';
       });
       _recordingClock
         ..reset()
@@ -345,7 +353,15 @@ class _CaptureScreenState extends State<CaptureScreen> {
                             ? _elapsedLabel
                             : _audioPath == null
                             ? 'Audio stays on this phone. On-device transcription appears here when available.'
-                            : 'Review or edit the transcript below before saving.',
+                            : _transcriptionStatus == 'unavailable'
+                            ? 'Recording saved locally. On-device speech recognition is unavailable on this device.'
+                            : _transcriptionStatus == 'no_speech'
+                            ? 'No speech was detected. You can still save the audio and add text below.'
+                            : _transcriptionStatus == 'failed'
+                            ? 'Transcription failed. You can save the audio and add text below.'
+                            : _transcriptionStatus == 'available'
+                            ? 'Transcript available. Review or edit it below before saving.'
+                            : 'Transcription may take a moment. Review the text below before saving.',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],

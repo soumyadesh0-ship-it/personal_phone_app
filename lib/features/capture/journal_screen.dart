@@ -9,6 +9,9 @@ import 'entry_detail_screen.dart';
 import '../calendar/activity_calendar_screen.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/workouts_repository.dart';
+import 'voice_journal_service.dart';
+
+import 'package:path/path.dart' as p;
 
 /// Displays real entries loaded directly from the encrypted Drift database,
 /// with local search and tag filtering.
@@ -107,6 +110,9 @@ class _JournalScreenState extends State<JournalScreen> {
         }
 
         final allEntries = snapshot.data!;
+        final recordings = allEntries
+            .where((entry) => entry.type == 'audio')
+            .toList();
         if (allEntries.isEmpty) {
           return ListView(
             padding: const EdgeInsets.all(20),
@@ -145,6 +151,31 @@ class _JournalScreenState extends State<JournalScreen> {
               totalCount: allEntries.length,
               tagCounts: tagCounts,
             ),
+            if (recordings.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text('Voice recordings', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+              for (final recording in recordings) ...[
+                _VoiceRecordingCard(
+                  entry: recording,
+                  formattedDate: _dateFormat.format(
+                    recording.createdAt.toLocal(),
+                  ),
+                  onOpen: () => Navigator.of(context).push(
+                    PlayfulPageRoute<void>(
+                      builder: (_) => EntryDetailScreen(
+                        entry: recording,
+                        repository: widget.repository,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              const SizedBox(height: 10),
+              Text('Journal entries', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 8),
+            ],
             const SizedBox(height: 14),
             // Search input
             TextField(
@@ -226,7 +257,9 @@ class _JournalScreenState extends State<JournalScreen> {
                     ),
                   ),
                 ),
-              for (final entry in filtered) ...[
+              for (final entry in filtered.where(
+                (entry) => entry.type != 'audio',
+              )) ...[
                 _EntryCard(
                   entry: entry,
                   formattedDate: _dateFormat.format(entry.createdAt.toLocal()),
@@ -247,6 +280,125 @@ class _JournalScreenState extends State<JournalScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _VoiceRecordingCard extends StatefulWidget {
+  const _VoiceRecordingCard({
+    required this.entry,
+    required this.formattedDate,
+    required this.onOpen,
+  });
+  final EntryItem entry;
+  final String formattedDate;
+  final VoidCallback onOpen;
+
+  @override
+  State<_VoiceRecordingCard> createState() => _VoiceRecordingCardState();
+}
+
+class _VoiceRecordingCardState extends State<_VoiceRecordingCard> {
+  final VoiceJournalService _voice = VoiceJournalService();
+  bool _playing = false;
+  bool _paused = false;
+  Duration? _duration;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.entry.mediaPath;
+    if (path != null) {
+      _voice
+          .duration(path)
+          .then((value) {
+            if (mounted) setState(() => _duration = value);
+          })
+          .catchError((Object _) {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final path = widget.entry.mediaPath;
+    final savedName = path == null ? '' : p.basenameWithoutExtension(path);
+    final title =
+        savedName.isEmpty || savedName.contains('-') && savedName.length > 24
+        ? 'Voice recording'
+        : savedName;
+    final hasTranscript =
+        widget.entry.transcript.trim().isNotEmpty &&
+        widget.entry.transcript.trim() != 'Voice note';
+    return PlayfulCard(
+      onTap: widget.onOpen,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          IconButton.filledTonal(
+            tooltip: _playing && !_paused ? 'Pause playback' : 'Play recording',
+            onPressed: path == null
+                ? null
+                : () async {
+                    try {
+                      if (!_playing) {
+                        await _voice.play(path);
+                        if (mounted) {
+                          setState(() {
+                            _playing = true;
+                            _paused = false;
+                          });
+                        }
+                      } else if (_paused) {
+                        await _voice.resumePlayback();
+                        if (mounted) setState(() => _paused = false);
+                      } else {
+                        await _voice.pausePlayback();
+                        if (mounted) setState(() => _paused = true);
+                      }
+                    } catch (_) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Recording is missing or could not be decrypted.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+            icon: Icon(
+              _playing && !_paused
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(
+                  '${widget.formattedDate}${_duration == null ? '' : ' · ${_duration!.inMinutes}:${(_duration!.inSeconds % 60).toString().padLeft(2, '0')}'}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Text(
+                  hasTranscript
+                      ? 'Transcript available'
+                      : 'Transcript unavailable',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
     );
   }
 }
