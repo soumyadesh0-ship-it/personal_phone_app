@@ -220,12 +220,19 @@ class _CaptureScreenState extends State<CaptureScreen> {
         if (encryptedPath == null) {
           throw StateError('Could not encrypt the voice recording.');
         }
-        await widget.repository.addAudioEntry(
+        final saved = await widget.repository.addAudioEntry(
           transcript: text.isEmpty ? 'Voice note' : text,
           mediaPath: encryptedPath,
           tags: _selectedTags.toList(growable: false),
           people: _parsePeople(_peopleController.text),
         );
+        final status = text.isNotEmpty
+            ? 'available'
+            : (_transcriptionStatus == 'transcribing' ||
+                      _transcriptionStatus == 'not_started'
+                  ? 'failed'
+                  : _transcriptionStatus);
+        await widget.repository.setAudioTranscriptionStatus(saved.id, status);
         if (encryptedPath != audioPath) {
           await _voice.deleteFile(audioPath);
         }

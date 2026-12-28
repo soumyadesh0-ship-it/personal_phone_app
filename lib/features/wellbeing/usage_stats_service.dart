@@ -143,7 +143,23 @@ class UsageStatsService {
   Future<void> openSettings() =>
       _channel.invokeMethod<void>('openUsageAccessSettings');
 
-  Future<List<AppUsage>> fetch({int days = 7}) async {
+  Future<List<AppIdentity>> installedApps() async {
+    final rows = await _channel.invokeListMethod<Object?>('getInstalledApps');
+    return (rows ?? const [])
+        .whereType<Map<Object?, Object?>>()
+        .map(
+          (row) => AppIdentity(
+            packageName: row['packageName']! as String,
+            name: row['name']! as String,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  Future<List<AppUsage>> fetch({
+    int days = 7,
+    bool includeZeroUsage = false,
+  }) async {
     final payload = await _channel.invokeMapMethod<Object?, Object?>(
       'getDailyUsage',
       {'days': days},
@@ -193,10 +209,16 @@ class UsageStatsService {
             daily: daily,
           );
         })
-        .where((app) => app.usage > Duration.zero)
+        .where((app) => includeZeroUsage || app.usage > Duration.zero)
         .toList()
       ..sort((a, b) => b.usage.compareTo(a.usage));
   }
+}
+
+class AppIdentity {
+  const AppIdentity({required this.packageName, required this.name});
+  final String packageName;
+  final String name;
 }
 
 String formatDuration(Duration duration) {

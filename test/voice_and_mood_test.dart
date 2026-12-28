@@ -24,6 +24,16 @@ void main() {
       expect(saved.transcript, 'A thought to revisit');
       expect(saved.mediaPath, '/private/voice/example.m4a');
       expect((await repository.getAllEntries()).single.id, saved.id);
+      await repository.setAudioTranscriptionStatus(saved.id, 'unavailable');
+      expect(
+        await repository.getAudioTranscriptionStatus(saved.id),
+        'unavailable',
+      );
+      await repository.setAudioTranscriptionStatus(saved.id, 'no_speech');
+      expect(
+        await repository.getAudioTranscriptionStatus(saved.id),
+        'no_speech',
+      );
     },
   );
 

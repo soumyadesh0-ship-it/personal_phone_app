@@ -240,9 +240,13 @@ class EntriesRepository {
   }
 
   /// Permanently deletes the entry with [id]. Returns the number of rows removed.
-  Future<int> deleteEntry(String id) {
+  Future<int> deleteEntry(String id) => _db.transaction(() async {
+    await _db.customStatement(
+      'DELETE FROM audio_transcription_status WHERE entry_id=?',
+      [id],
+    );
     return (_db.delete(_db.entries)..where((t) => t.id.equals(id))).go();
-  }
+  });
 
   Future<EntryItem> updateAudioPath({
     required EntryItem existing,
@@ -263,5 +267,34 @@ class EntriesRepository {
       people: existing.people,
       aiAllowed: existing.aiAllowed,
     );
+  }
+
+  Future<void> setAudioTranscriptionStatus(
+    String entryId,
+    String status,
+  ) async {
+    const allowed = {
+      'transcribing',
+      'available',
+      'unavailable',
+      'failed',
+      'no_speech',
+    };
+    if (!allowed.contains(status)) throw ArgumentError.value(status, 'status');
+    await _db.customStatement(
+      '''INSERT INTO audio_transcription_status(entry_id,status,updated_at) VALUES(?,?,?)
+      ON CONFLICT(entry_id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at''',
+      [entryId, status, DateTime.now().millisecondsSinceEpoch],
+    );
+  }
+
+  Future<String?> getAudioTranscriptionStatus(String entryId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT status FROM audio_transcription_status WHERE entry_id=?',
+          variables: [Variable<String>(entryId)],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('status');
   }
 }

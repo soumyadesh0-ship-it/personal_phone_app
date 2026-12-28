@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'privacy_permissions_service.dart';
+import 'backup_restore_screen.dart';
+import '../../core/database/app_database.dart';
 
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/theme_controller.dart';
@@ -10,9 +12,14 @@ import '../../core/widgets/playful_widgets.dart';
 /// M1 Settings screen focused on Appearance (Light / Dark / System Default)
 /// and read-only privacy facts.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.themeController});
+  const SettingsScreen({
+    super.key,
+    required this.themeController,
+    required this.database,
+  });
 
   final ThemeController themeController;
+  final AppDatabase database;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +165,29 @@ class SettingsScreen extends StatelessWidget {
                         value: 'Saved separately from journal data',
                         iconColor: palette.ink,
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text('Backup & Restore', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 12),
+                PlayfulCard(
+                  onTap: () => Navigator.of(context).push(
+                    PlayfulPageRoute<void>(
+                      builder: (_) => BackupRestoreScreen(database: database),
+                    ),
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.encrypted_rounded),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Create or restore a password-protected local backup',
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded),
                     ],
                   ),
                 ),

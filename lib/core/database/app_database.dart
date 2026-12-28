@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   static const String _dbFileName = 'personal_phone_app.sqlite';
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -40,6 +40,8 @@ class AppDatabase extends _$AppDatabase {
       await _createM4V6Tables(m);
       await _createM4V7Tables(m);
       await _createM4V8Tables(m);
+      await _createM4V9Tables(m);
+      await _createM4V10Tables(m);
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -62,6 +64,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 8) {
         await _createM4V8Tables(m);
+      }
+      if (from < 9) {
+        await _createM4V9Tables(m);
+      }
+      if (from < 10) {
+        await _createM4V10Tables(m);
       }
     },
   );
@@ -248,6 +256,27 @@ class AppDatabase extends _$AppDatabase {
           OR (prior.created_at = workout_routines.created_at AND prior.id <= workout_routines.id)
       )
     ''');
+  }
+
+  Future<void> _createM4V9Tables(Migrator m) async {
+    await m.database.customStatement('''CREATE TABLE screen_time_limits (
+      package_name TEXT NOT NULL PRIMARY KEY,
+      app_name TEXT NOT NULL,
+      daily_limit_minutes INTEGER NOT NULL,
+      reminder_before_minutes INTEGER NOT NULL DEFAULT 15,
+      remind_before INTEGER NOT NULL DEFAULT 1,
+      remind_at_limit INTEGER NOT NULL DEFAULT 1,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL)''');
+  }
+
+  Future<void> _createM4V10Tables(Migrator m) async {
+    await m.database.customStatement(
+      '''CREATE TABLE audio_transcription_status (
+      entry_id TEXT NOT NULL PRIMARY KEY,
+      status TEXT NOT NULL,
+      updated_at INTEGER NOT NULL)''',
+    );
   }
 
   /// Opens the encrypted database using the key stored in Android Keystore.

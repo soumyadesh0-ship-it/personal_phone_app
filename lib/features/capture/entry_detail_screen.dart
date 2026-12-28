@@ -29,12 +29,21 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   late EntryItem _entry;
   bool _isDeleting = false;
   bool _playingAudio = false;
+  String? _transcriptionStatus;
   final VoiceJournalService _voice = VoiceJournalService();
 
   @override
   void initState() {
     super.initState();
     _entry = widget.entry;
+    if (_entry.type == 'audio') _loadTranscriptionStatus();
+  }
+
+  Future<void> _loadTranscriptionStatus() async {
+    final status = await widget.repository.getAudioTranscriptionStatus(
+      _entry.id,
+    );
+    if (mounted) setState(() => _transcriptionStatus = status);
   }
 
   @override
@@ -51,6 +60,15 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
       ),
     );
     if (updated != null && mounted) {
+      if (updated.type == 'audio' &&
+          updated.transcript.trim() != 'Voice note') {
+        await widget.repository.setAudioTranscriptionStatus(
+          updated.id,
+          'available',
+        );
+        _transcriptionStatus = 'available';
+      }
+      if (!mounted) return;
       setState(() => _entry = updated);
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Entry updated.')));
@@ -338,7 +356,7 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                       if (entry.type == 'audio' &&
                           entry.transcript == 'Voice note')
                         Text(
-                          'No transcript was saved for this recording. You can add or edit its transcript below.',
+                          '${_statusDescription(_transcriptionStatus)} You can add or edit its transcript below.',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             height: 1.5,
                           ),
@@ -449,6 +467,16 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
       ),
     );
   }
+
+  String _statusDescription(String? status) => switch (status) {
+    'transcribing' =>
+      'Transcription did not finish before the recording was saved.',
+    'unavailable' =>
+      'On-device speech recognition was unavailable on this device.',
+    'no_speech' => 'No speech was detected in this recording.',
+    'failed' => 'Transcription failed.',
+    _ => 'No transcript was saved for this recording.',
+  };
 }
 
 class _MetaRow extends StatelessWidget {

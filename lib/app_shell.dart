@@ -57,7 +57,10 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() {
     Navigator.of(context).push(
       PlayfulPageRoute<void>(
-        builder: (_) => SettingsScreen(themeController: widget.themeController),
+        builder: (_) => SettingsScreen(
+          themeController: widget.themeController,
+          database: widget.database,
+        ),
       ),
     );
   }

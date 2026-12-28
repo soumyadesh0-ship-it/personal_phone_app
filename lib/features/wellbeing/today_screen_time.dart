@@ -12,6 +12,7 @@ import '../../core/widgets/playful_widgets.dart';
 import 'activities_screen.dart';
 import '../capture/entry_detail_screen.dart';
 import 'usage_stats_service.dart';
+import 'screen_time_screen.dart';
 
 class TodayScreenTime extends StatefulWidget {
   const TodayScreenTime({
@@ -122,7 +123,22 @@ class _TodayScreenTimeState extends State<TodayScreenTime>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Screen time', style: theme.textTheme.titleMedium),
+        Row(
+          children: [
+            Expanded(
+              child: Text('Screen time', style: theme.textTheme.titleMedium),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                PlayfulPageRoute<void>(
+                  builder: (_) => ScreenTimeScreen(database: widget.database),
+                ),
+              ),
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text('Limits'),
+            ),
+          ],
+        ),
         const SizedBox(height: 10),
         PlayfulCard(
           color: AppPalette.softTint(AppPalette.skyBlue, theme.brightness),
