@@ -180,7 +180,7 @@ class SettingsScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: const Row(
                     children: [
-                      Icon(Icons.encrypted_rounded),
+                      Icon(Icons.enhanced_encryption_rounded),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(

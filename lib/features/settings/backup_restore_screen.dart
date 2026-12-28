@@ -75,8 +75,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       await _backup.restore(prepared);
       if (mounted) _message('Backup restored successfully.');
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         _message('Restore failed. Current database data was preserved: $error');
+      }
     } finally {
       if (prepared != null) await _backup.cleanup(prepared);
       if (mounted) setState(() => _busy = false);
@@ -84,9 +85,10 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   }
 
   void _message(String value) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(value)));
+    }
   }
 
   @override

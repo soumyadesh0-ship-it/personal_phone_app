@@ -91,13 +91,19 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
         });
       }
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _access = false;
           _loading = false;
         });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load Screen Time data: $error')),
+        );
+      }
     }
   }
 
@@ -156,12 +162,13 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
         ),
       );
     } on PlatformException catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(error.message ?? 'Installed apps are unavailable.'),
           ),
         );
+      }
     }
   }
 
@@ -197,7 +204,17 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
       await _limits.delete(limit.packageName);
       try {
         await ScreenTimeReminderService.cancel(limit.packageName);
-      } on PlatformException {}
+      } on PlatformException catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Could not cancel the app reminder: ${error.message ?? error.code}',
+              ),
+            ),
+          );
+        }
+      }
       await _refresh();
     }
   }
@@ -206,9 +223,20 @@ class _ScreenTimeScreenState extends State<ScreenTimeScreen>
     setState(() => _requestingNotifications = true);
     try {
       final allowed = await ScreenTimeReminderService.requestNotifications();
-      if (!allowed && mounted)
+      if (!allowed && mounted) {
         await ScreenTimeReminderService.openNotificationSettings();
-    } on PlatformException {}
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not update notification permission: ${error.message ?? error.code}',
+            ),
+          ),
+        );
+      }
+    }
     if (mounted) setState(() => _requestingNotifications = false);
     await _refresh();
   }
@@ -490,7 +518,7 @@ class _LimitCard extends StatelessWidget {
             !usageAvailable
                 ? 'Usage Access is required'
                 : remaining >= 0
-                ? '${remaining} min remaining'
+                ? '$remaining min remaining'
                 : '${-remaining} min over limit',
           ),
           Text(

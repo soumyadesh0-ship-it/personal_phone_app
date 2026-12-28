@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -23,8 +23,10 @@ class PreparedBackupRestore {
 }
 
 class LocalBackupService {
-  LocalBackupService(this.database);
+  LocalBackupService(this.database, {BackupPlatform? platform})
+    : _platform = platform ?? const ChannelBackupPlatform();
   final AppDatabase database;
+  final BackupPlatform _platform;
   static const MethodChannel _channel = MethodChannel(
     'personal_phone_app/usage_stats',
   );
@@ -73,8 +75,9 @@ class LocalBackupService {
       'backupImport',
       {'password': password},
     );
-    if (result == null)
+    if (result == null) {
       throw const FormatException('The selected backup could not be read.');
+    }
     final stagePath = result['stagePath']! as String;
     try {
       final snapshotPath = result['snapshotPath']! as String;
@@ -119,10 +122,11 @@ class LocalBackupService {
       }
       for (final id in audioIds) {
         final file = File(audio[id]!);
-        if (!await file.exists())
+        if (!await file.exists()) {
           throw const FormatException(
             'A recording is missing from this backup.',
           );
+        }
       }
       return PreparedBackupRestore(
         stagePath: stagePath,
@@ -171,12 +175,13 @@ class LocalBackupService {
           audioDirectory.path,
           'restored_${const Uuid().v4()}.m4a',
         );
-        final protected = await _channel.invokeMethod<String>(
-          'protectRestoredAudio',
-          {'sourcePath': entry.value, 'targetPath': target},
+        final protected = await _platform.protectRestoredAudio(
+          entry.value,
+          target,
         );
-        if (protected == null || !await File(protected).exists())
+        if (protected == null || !await File(protected).exists()) {
           throw StateError('A restored recording could not be encrypted.');
+        }
         restoredPaths[entry.key] = protected;
       }
       final current = await _tableNames();
@@ -215,13 +220,7 @@ class LocalBackupService {
           }
         });
         databaseCommitted = true;
-        try {
-          await _channel.invokeMethod<void>('cancelAllUsageReminders');
-        } on PlatformException {
-          // Native scheduler may not be present in database-only tests.
-        } on MissingPluginException {
-          // Restored screen-time rules are rescheduled when their screen opens.
-        }
+        await _platform.cancelAllUsageReminders();
       } finally {
         await database.customStatement('PRAGMA foreign_keys=ON');
       }
@@ -230,7 +229,11 @@ class LocalBackupService {
         for (final path in restoredPaths.values) {
           try {
             await File(path).delete();
-          } catch (_) {}
+          } on FileSystemException catch (error, stackTrace) {
+            debugPrint(
+              'Could not remove incomplete restored audio: $error\n$stackTrace',
+            );
+          }
         }
       }
       rethrow;
@@ -239,9 +242,7 @@ class LocalBackupService {
 
   Future<void> cleanup(PreparedBackupRestore backup) async {
     if (backup.stagePath.isNotEmpty) {
-      await _channel.invokeMethod<void>('cleanupBackupStage', {
-        'path': backup.stagePath,
-      });
+      await _platform.cleanupBackupStage(backup.stagePath);
     }
   }
 
@@ -287,7 +288,36 @@ class LocalBackupService {
       ? base64Decode(value['__backup_bytes'] as String)
       : value;
   static void _validatePassword(String password) {
-    if (password.length < 10)
+    if (password.length < 10) {
       throw ArgumentError('Use a backup password of at least 10 characters.');
+    }
   }
+}
+
+abstract interface class BackupPlatform {
+  Future<String?> protectRestoredAudio(String sourcePath, String targetPath);
+  Future<void> cancelAllUsageReminders();
+  Future<void> cleanupBackupStage(String stagePath);
+}
+
+class ChannelBackupPlatform implements BackupPlatform {
+  const ChannelBackupPlatform();
+  static const MethodChannel _channel = MethodChannel(
+    'personal_phone_app/usage_stats',
+  );
+
+  @override
+  Future<String?> protectRestoredAudio(String sourcePath, String targetPath) =>
+      _channel.invokeMethod<String>('protectRestoredAudio', {
+        'sourcePath': sourcePath,
+        'targetPath': targetPath,
+      });
+
+  @override
+  Future<void> cancelAllUsageReminders() =>
+      _channel.invokeMethod<void>('cancelAllUsageReminders');
+
+  @override
+  Future<void> cleanupBackupStage(String stagePath) =>
+      _channel.invokeMethod<void>('cleanupBackupStage', {'path': stagePath});
 }

@@ -27,6 +27,7 @@ Future<Map<String, dynamic>> _snapshot(AppDatabase database) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'restore preserves IDs and record data from a validated snapshot',
     () async {
@@ -51,7 +52,10 @@ void main() {
         '${directory.path}${Platform.pathSeparator}snapshot.json',
       )..writeAsStringSync(jsonEncode(snap));
 
-      await LocalBackupService(target).restore(
+      await LocalBackupService(
+        target,
+        platform: const _TestBackupPlatform(),
+      ).restore(
         PreparedBackupRestore(
           stagePath: '',
           snapshotPath: file.path,
@@ -85,7 +89,10 @@ void main() {
       ..writeAsStringSync(jsonEncode(snapshot));
 
     await expectLater(
-      LocalBackupService(database).restore(
+      LocalBackupService(
+        database,
+        platform: const _TestBackupPlatform(),
+      ).restore(
         PreparedBackupRestore(
           stagePath: '',
           snapshotPath: file.path,
@@ -121,7 +128,10 @@ void main() {
           );
 
       await expectLater(
-        LocalBackupService(database).restore(
+        LocalBackupService(
+          database,
+          platform: const _TestBackupPlatform(),
+        ).restore(
           PreparedBackupRestore(
             stagePath: '',
             snapshotPath: file.path,
@@ -137,4 +147,18 @@ void main() {
       );
     },
   );
+}
+
+class _TestBackupPlatform implements BackupPlatform {
+  const _TestBackupPlatform();
+
+  @override
+  Future<void> cancelAllUsageReminders() async {}
+
+  @override
+  Future<void> cleanupBackupStage(String stagePath) async {}
+
+  @override
+  Future<String?> protectRestoredAudio(String sourcePath, String targetPath) =>
+      throw StateError('No audio is expected in this database restore test.');
 }
