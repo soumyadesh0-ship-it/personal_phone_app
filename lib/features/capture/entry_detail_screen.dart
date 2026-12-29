@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/ai_client.dart';
+import '../../core/database/app_database.dart';
 import '../../core/database/entries_repository.dart';
+import '../../core/database/planner_repository.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
@@ -15,10 +20,12 @@ class EntryDetailScreen extends StatefulWidget {
     super.key,
     required this.entry,
     required this.repository,
+    this.database,
   });
 
   final EntryItem entry;
   final EntriesRepository repository;
+  final AppDatabase? database;
 
   @override
   State<EntryDetailScreen> createState() => _EntryDetailScreenState();
@@ -29,14 +36,43 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
   late EntryItem _entry;
   bool _isDeleting = false;
   bool _playingAudio = false;
+  bool _isAnalysing = false;
   String? _transcriptionStatus;
+  List<Map<String, Object?>> _photos = const [];
+  AiObservationResult? _aiResult;
   final VoiceJournalService _voice = VoiceJournalService();
+  final AiClient _aiClient = AiClient();
 
   @override
   void initState() {
     super.initState();
     _entry = widget.entry;
     if (_entry.type == 'audio') _loadTranscriptionStatus();
+    if (widget.database != null) _loadPhotos();
+  }
+
+  Future<void> _loadPhotos() async {
+    final rows =
+        await PlannerRepository(widget.database!).getPhotosForEntry(_entry.id);
+    if (mounted) setState(() => _photos = rows);
+  }
+
+  Future<void> _analyseWithAi() async {
+    if (_isAnalysing) return;
+    setState(() {
+      _isAnalysing = true;
+      _aiResult = null;
+    });
+    final result = await _aiClient.analyseEntry(
+      tags: _entry.tags,
+      transcript: _entry.transcript,
+    );
+    if (mounted) {
+      setState(() {
+        _isAnalysing = false;
+        _aiResult = result;
+      });
+    }
   }
 
   Future<void> _loadTranscriptionStatus() async {
@@ -441,6 +477,86 @@ class _EntryDetailScreenState extends State<EntryDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 18),
+              ],
+              if (_photos.isNotEmpty) ...[
+                Text('Attached photos', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 112,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _photos.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, i) {
+                      final file = File(_photos[i]['photo_path'] as String? ?? '');
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: file.existsSync()
+                            ? Image.file(file, width: 112, height: 112, fit: BoxFit.cover)
+                            : Container(
+                                width: 112,
+                                height: 112,
+                                color: palette.cardSoft,
+                                child: const Icon(Icons.broken_image_outlined),
+                              ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+              if (entry.aiAllowed) ...[
+                PillActionButton(
+                  label: _isAnalysing ? 'Analysing...' : 'Analyse entry',
+                  icon: Icons.auto_awesome_outlined,
+                  isLoading: _isAnalysing,
+                  onPressed: _isAnalysing ? null : _analyseWithAi,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_aiResult case AiCrisisBlocked blocked) ...[
+                PlayfulCard(
+                  color: AppPalette.softTint(AppPalette.coral, theme.brightness),
+                  borderColor: AppPalette.coral,
+                  padding: const EdgeInsets.all(16),
+                  child: Text(blocked.message, style: theme.textTheme.bodyMedium),
+                ),
+                const SizedBox(height: 16),
+              ] else if (_aiResult case AiError err) ...[
+                PlayfulCard(
+                  color: AppPalette.softTint(AppPalette.yellow, theme.brightness),
+                  borderColor: AppPalette.yellow,
+                  padding: const EdgeInsets.all(14),
+                  child: Text(err.message, style: theme.textTheme.bodySmall),
+                ),
+                const SizedBox(height: 16),
+              ] else if (_aiResult case AiObservationSuccess ok) ...[
+                PlayfulCard(
+                  color: AppPalette.softTint(AppPalette.lavender, theme.brightness),
+                  borderColor: AppPalette.lavender,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Observations', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 8),
+                      for (final obs in ok.observations) ...[
+                        Text(obs['text'] ?? '', style: theme.textTheme.bodyMedium),
+                        if ((obs['quote'] ?? '').isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2, bottom: 8),
+                            child: Text(
+                              '"${obs['quote']}"',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
               ],
               PlayfulCard(
                 color: palette.cardSoft,
