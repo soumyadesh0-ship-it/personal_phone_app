@@ -28,7 +28,7 @@ class AppDatabase extends _$AppDatabase {
   static const String _dbFileName = 'personal_phone_app.sqlite';
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -42,6 +42,7 @@ class AppDatabase extends _$AppDatabase {
       await _createM4V8Tables(m);
       await _createM4V9Tables(m);
       await _createM4V10Tables(m);
+      await _createV11Tables(m);
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
@@ -70,6 +71,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await _createM4V10Tables(m);
+      }
+      if (from < 11) {
+        await _createV11Tables(m);
       }
     },
   );
@@ -277,6 +281,153 @@ class AppDatabase extends _$AppDatabase {
       status TEXT NOT NULL,
       updated_at INTEGER NOT NULL)''',
     );
+  }
+
+  Future<void> _createV11Tables(Migrator m) async {
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS planner_tasks (
+      id TEXT NOT NULL PRIMARY KEY,
+      title TEXT NOT NULL,
+      track TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Study',
+      estimate_min INTEGER NOT NULL DEFAULT 30,
+      due_date INTEGER NULL,
+      is_exam INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'planned',
+      priority_order INTEGER NULL,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS planner_blocks (
+      id TEXT NOT NULL PRIMARY KEY,
+      task_id TEXT NULL,
+      title TEXT NOT NULL,
+      track TEXT NOT NULL,
+      start_at INTEGER NOT NULL,
+      end_at INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'planned',
+      note TEXT NOT NULL DEFAULT '',
+      calendar_event_id TEXT NULL,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS apna_modules (
+      id TEXT NOT NULL PRIMARY KEY,
+      track TEXT NOT NULL,
+      title TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'not_started',
+      last_studied_at INTEGER NULL,
+      is_mini_project INTEGER NOT NULL DEFAULT 0,
+      project_link TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS academic_subjects (
+      id TEXT NOT NULL PRIMARY KEY,
+      track TEXT NOT NULL,
+      name TEXT NOT NULL,
+      credits REAL NOT NULL DEFAULT 3,
+      weightage REAL NOT NULL DEFAULT 0,
+      exam_date INTEGER NULL,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS cgpa_semesters (
+      id TEXT NOT NULL PRIMARY KEY,
+      semester_label TEXT NOT NULL,
+      credits REAL NOT NULL,
+      sgpa REAL NOT NULL,
+      is_completed INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS leetcode_entries (
+      id TEXT NOT NULL PRIMARY KEY,
+      problem_number INTEGER NULL,
+      problem_name TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      language TEXT NOT NULL,
+      minutes_taken INTEGER NOT NULL,
+      solved_without_help INTEGER NOT NULL DEFAULT 0,
+      approach_note TEXT NOT NULL DEFAULT '',
+      apna_module_id TEXT NULL,
+      solved_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS career_items (
+      id TEXT NOT NULL PRIMARY KEY,
+      kind TEXT NOT NULL,
+      organiser TEXT NOT NULL,
+      title TEXT NOT NULL,
+      paid INTEGER NOT NULL DEFAULT 0,
+      stipend TEXT NOT NULL DEFAULT '',
+      cgpa_requirement REAL NULL,
+      deadline INTEGER NULL,
+      status TEXT NOT NULL DEFAULT 'saved',
+      next_action TEXT NOT NULL DEFAULT '',
+      follow_up_date INTEGER NULL,
+      hackathon_official INTEGER NOT NULL DEFAULT 0,
+      hackathon_multi_night INTEGER NOT NULL DEFAULT 0,
+      hackathon_outcomes INTEGER NOT NULL DEFAULT 0,
+      hackathon_continuable INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS ideas_log (
+      id TEXT NOT NULL PRIMARY KEY,
+      problem TEXT NOT NULL,
+      audience TEXT NOT NULL,
+      track TEXT NOT NULL,
+      score_real INTEGER NOT NULL DEFAULT 3,
+      score_buildable INTEGER NOT NULL DEFAULT 3,
+      score_reach INTEGER NOT NULL DEFAULT 3,
+      status TEXT NOT NULL DEFAULT 'parked',
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS projects_log (
+      id TEXT NOT NULL PRIMARY KEY,
+      name TEXT NOT NULL,
+      track TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      end_date INTEGER NULL,
+      hours_logged REAL NOT NULL DEFAULT 0,
+      parts_or_notes TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS creative_logs (
+      id TEXT NOT NULL PRIMARY KEY,
+      platform TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      post_date INTEGER NOT NULL,
+      views_7d INTEGER NULL,
+      outputs_count INTEGER NOT NULL DEFAULT 1,
+      minutes_spent INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS exercise_block_logs (
+      id TEXT NOT NULL PRIMARY KEY,
+      session_date TEXT NOT NULL,
+      block_kind TEXT NOT NULL,
+      status TEXT NOT NULL,
+      pain_mode INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS monthly_fitness_tests (
+      id TEXT NOT NULL PRIMARY KEY,
+      test_date INTEGER NOT NULL,
+      pushups INTEGER NOT NULL DEFAULT 0,
+      front_split_left_cm REAL NOT NULL DEFAULT 0,
+      front_split_right_cm REAL NOT NULL DEFAULT 0,
+      handstand_wall_sec INTEGER NOT NULL DEFAULT 0,
+      handstand_free_sec INTEGER NOT NULL DEFAULT 0,
+      pike_pushups INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '')''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS entry_photos (
+      id TEXT NOT NULL PRIMARY KEY,
+      entry_id TEXT NOT NULL,
+      photo_path TEXT NOT NULL,
+      extracted_text TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL)''');
+
+    await m.database.customStatement('''CREATE TABLE IF NOT EXISTS app_settings_kv (
+      key TEXT NOT NULL PRIMARY KEY,
+      value TEXT NOT NULL)''');
   }
 
   /// Opens the encrypted database using the key stored in Android Keystore.

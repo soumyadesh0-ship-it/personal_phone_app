@@ -1,0 +1,523 @@
+{
+  "version": 1,
+  "disclaimer": "This is a generic weekly exercise plan, not personalised medical advice. Stop on sharp pain, joint pain, dizziness, or chest discomfort. Consult a doctor before starting if you have a heart, joint, or back condition, or an unhealed injury.",
+  "safety_rules": [
+    "Stop on sharp pain, joint pain, dizziness or chest discomfort.",
+    "Wrist or shoulder pain: drop to the level below and reduce reps.",
+    "Monthly tests only once a month, never on a sore day.",
+    "Two rest days a week, always."
+  ],
+  "days": [
+    {
+      "day": "Monday",
+      "weekday": 1,
+      "is_rest_day": false,
+      "title": "Back, biceps and front splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Arm circles", "prescription": "45 s" },
+            { "name": "Wrist rotations", "prescription": "30 s" },
+            { "name": "Shoulder rolls", "prescription": "30 s" },
+            { "name": "Cat-cow", "prescription": "1 min" },
+            { "name": "Torso twists", "prescription": "45 s" },
+            { "name": "Marching", "prescription": "1 min" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Bent-over dumbbell rows", "prescription": "3x12" },
+            { "name": "Reverse dumbbell fly", "prescription": "2x10" },
+            { "name": "Bicep curls", "prescription": "2x12" },
+            { "name": "Superman hold", "prescription": "2x20 s" },
+            { "name": "Bird dog", "prescription": "2x10 each side" }
+          ]
+        },
+        {
+          "kind": "handstand",
+          "title": "Handstand",
+          "minutes": 10,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle wrist mobility circles", "prescription": "2 min" },
+            { "name": "Easy shoulder rolls and wall slides", "prescription": "3 min" },
+            { "name": "Cat-cow breathing", "prescription": "3 min" },
+            { "name": "Relaxed child's pose", "prescription": "2 min" }
+          ],
+          "items": [
+            { "name": "Wrist preparation", "prescription": "1 min" },
+            { "name": "Downward dog", "prescription": "30 s" },
+            { "name": "Chest-to-wall handstand", "prescription": "3x20 s" },
+            { "name": "Handstand shoulder shrugs", "prescription": "2x6" },
+            { "name": "Wall toe pulls", "prescription": "3 attempts" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Front splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle seated hamstring mobility", "prescription": "5 min" },
+            { "name": "Easy hip flexor rocking", "prescription": "5 min" },
+            { "name": "Slow hip circles", "prescription": "5 min" },
+            { "name": "Supine knee-to-chest breathing", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Standing forward fold", "prescription": "1 min" },
+            { "name": "Low lunge", "prescription": "1 min each leg" },
+            { "name": "Half split", "prescription": "1 min each leg" },
+            { "name": "Pigeon stretch", "prescription": "1 min each side" },
+            { "name": "Supported front split", "prescription": "2x30 s each leg" },
+            { "name": "Gentle hip mobility", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Child's pose", "prescription": "gentle hold" },
+            { "name": "Shoulder stretch", "prescription": "gentle hold" },
+            { "name": "Relaxed breathing", "prescription": "slow breaths" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Tuesday",
+      "weekday": 2,
+      "is_rest_day": false,
+      "title": "Legs, glutes and middle splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Marching", "prescription": "1 min" },
+            { "name": "Hip circles", "prescription": "1 min" },
+            { "name": "Leg swings", "prescription": "1 min" },
+            { "name": "Arm circles", "prescription": "1 min" },
+            { "name": "Gentle squats", "prescription": "1 min" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Bodyweight squats", "prescription": "3x12" },
+            { "name": "Glute bridges", "prescription": "3x15" },
+            { "name": "Reverse lunges", "prescription": "2x10 each leg" },
+            { "name": "Side-lying leg raises", "prescription": "2x12" },
+            { "name": "Calf raises", "prescription": "2x15" }
+          ]
+        },
+        {
+          "kind": "mobility",
+          "title": "Mobility and core",
+          "minutes": 10,
+          "assumption_note": null,
+          "items": [
+            { "name": "Dead bug", "prescription": "2x10" },
+            { "name": "Bird dog", "prescription": "2x10" },
+            { "name": "Hip rotations", "prescription": "2 min" },
+            { "name": "Gentle adductor mobility", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Middle splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle butterfly breathing", "prescription": "5 min" },
+            { "name": "Easy pelvic tilts", "prescription": "5 min" },
+            { "name": "Slow hip rotations", "prescription": "5 min" },
+            { "name": "Supine adductor rest", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Butterfly", "prescription": "2x30 s" },
+            { "name": "Frog stretch", "prescription": "2x30 s" },
+            { "name": "Wide-leg seated forward fold", "prescription": "2x30 s" },
+            { "name": "Side lunges", "prescription": "2x8 each side" },
+            { "name": "Supported middle split", "prescription": "2x30 s" },
+            { "name": "Gentle hip rotations", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Child's pose", "prescription": "gentle hold" },
+            { "name": "Gentle leg relaxation", "prescription": "slow breaths" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Wednesday",
+      "weekday": 3,
+      "is_rest_day": false,
+      "title": "Chest, shoulders, triceps and front splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": "Source did not specify durations for these 5 warm-up items; assuming 1 min each.",
+          "items": [
+            { "name": "Arm circles", "prescription": "1 min (assumed)" },
+            { "name": "Wrist rotations", "prescription": "1 min (assumed)" },
+            { "name": "Shoulder rolls", "prescription": "1 min (assumed)" },
+            { "name": "Cat-cow", "prescription": "1 min (assumed)" },
+            { "name": "Marching", "prescription": "1 min (assumed)" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Incline push-ups", "prescription": "3x8" },
+            { "name": "Dumbbell shoulder press", "prescription": "2x10" },
+            { "name": "Dumbbell lateral raises", "prescription": "2x10" },
+            { "name": "Overhead triceps extension", "prescription": "2x10" },
+            { "name": "Plank", "prescription": "2x20 s" }
+          ]
+        },
+        {
+          "kind": "handstand",
+          "title": "Handstand",
+          "minutes": 10,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle wrist mobility circles", "prescription": "2 min" },
+            { "name": "Easy shoulder rolls and wall slides", "prescription": "3 min" },
+            { "name": "Cat-cow breathing", "prescription": "3 min" },
+            { "name": "Relaxed child's pose", "prescription": "2 min" }
+          ],
+          "items": [
+            { "name": "Wrist preparation", "prescription": "1 min" },
+            { "name": "Downward dog", "prescription": "30 s" },
+            { "name": "Chest-to-wall handstand", "prescription": "3x20 s" },
+            { "name": "Handstand shoulder shrugs", "prescription": "2x6" },
+            { "name": "Wall toe pulls", "prescription": "3 attempts" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Front splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle seated hamstring mobility", "prescription": "5 min" },
+            { "name": "Easy hip flexor rocking", "prescription": "5 min" },
+            { "name": "Slow hip circles", "prescription": "5 min" },
+            { "name": "Supine knee-to-chest breathing", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Standing forward fold", "prescription": "1 min" },
+            { "name": "Low lunge", "prescription": "1 min each leg" },
+            { "name": "Half split", "prescription": "1 min each leg" },
+            { "name": "Pigeon stretch", "prescription": "1 min each side" },
+            { "name": "Supported front split", "prescription": "2x30 s each leg" },
+            { "name": "Gentle hip mobility", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Child's pose", "prescription": "gentle hold" },
+            { "name": "Shoulder stretch", "prescription": "gentle hold" },
+            { "name": "Relaxed breathing", "prescription": "slow breaths" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Thursday",
+      "weekday": 4,
+      "is_rest_day": false,
+      "title": "Back, core and middle splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Arm circles", "prescription": "1 min" },
+            { "name": "Cat-cow", "prescription": "1 min" },
+            { "name": "Torso twists", "prescription": "1 min" },
+            { "name": "Hip circles", "prescription": "1 min" },
+            { "name": "Marching", "prescription": "1 min" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Single-arm dumbbell rows", "prescription": "3x10 each" },
+            { "name": "Prone Y-T-W raises", "prescription": "2x8" },
+            { "name": "Bird dog", "prescription": "2x10 each" },
+            { "name": "Dead bug", "prescription": "2x10" },
+            { "name": "Side plank", "prescription": "2x15 s each side" }
+          ]
+        },
+        {
+          "kind": "mobility",
+          "title": "Mobility",
+          "minutes": 10,
+          "assumption_note": null,
+          "items": [
+            { "name": "Downward dog", "prescription": "1 min" },
+            { "name": "Shoulder mobility", "prescription": "2 min" },
+            { "name": "Wrist mobility", "prescription": "2 min" },
+            { "name": "Gentle hip rotations", "prescription": "2 min" },
+            { "name": "Easy core activation", "prescription": "3 min" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Middle splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle butterfly breathing", "prescription": "5 min" },
+            { "name": "Easy pelvic tilts", "prescription": "5 min" },
+            { "name": "Slow hip rotations", "prescription": "5 min" },
+            { "name": "Supine adductor rest", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Butterfly", "prescription": "2x30 s" },
+            { "name": "Frog stretch", "prescription": "2x30 s" },
+            { "name": "Wide-leg seated forward fold", "prescription": "2x30 s" },
+            { "name": "Side lunges", "prescription": "2x8 each side" },
+            { "name": "Supported middle split", "prescription": "2x30 s" },
+            { "name": "Gentle hip rotations", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Relaxed breathing", "prescription": "slow breaths" },
+            { "name": "Child's pose", "prescription": "gentle hold" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Friday",
+      "weekday": 5,
+      "is_rest_day": false,
+      "title": "Full body, handstand and front splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Arm circles", "prescription": "45 s" },
+            { "name": "Wrist rotations", "prescription": "30 s" },
+            { "name": "Shoulder rolls", "prescription": "30 s" },
+            { "name": "Cat-cow", "prescription": "1 min" },
+            { "name": "Torso twists", "prescription": "45 s" },
+            { "name": "Marching", "prescription": "1 min" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Squats", "prescription": "2x12" },
+            { "name": "Bent-over dumbbell rows", "prescription": "2x12" },
+            { "name": "Incline push-ups", "prescription": "2x8" },
+            { "name": "Glute bridges", "prescription": "2x15" },
+            { "name": "Bicep curls", "prescription": "2x12" }
+          ]
+        },
+        {
+          "kind": "handstand",
+          "title": "Handstand",
+          "minutes": 10,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle wrist mobility circles", "prescription": "2 min" },
+            { "name": "Easy shoulder rolls and wall slides", "prescription": "3 min" },
+            { "name": "Cat-cow breathing", "prescription": "3 min" },
+            { "name": "Relaxed child's pose", "prescription": "2 min" }
+          ],
+          "items": [
+            { "name": "Wrist preparation", "prescription": "1 min" },
+            { "name": "Downward dog", "prescription": "30 s" },
+            { "name": "Wall handstand", "prescription": "3x20 s" },
+            { "name": "Shoulder shrugs", "prescription": "2x6" },
+            { "name": "Wall toe pulls", "prescription": "3 attempts" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Front splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle seated hamstring mobility", "prescription": "5 min" },
+            { "name": "Easy hip flexor rocking", "prescription": "5 min" },
+            { "name": "Slow hip circles", "prescription": "5 min" },
+            { "name": "Supine knee-to-chest breathing", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Standing forward fold", "prescription": "1 min" },
+            { "name": "Low lunge", "prescription": "1 min each leg" },
+            { "name": "Half split", "prescription": "1 min each leg" },
+            { "name": "Pigeon stretch", "prescription": "1 min each side" },
+            { "name": "Supported front split", "prescription": "2x30 s each leg" },
+            { "name": "Gentle hip mobility", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Child's pose", "prescription": "gentle hold" },
+            { "name": "Gentle stretching", "prescription": "relaxed holds" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Saturday",
+      "weekday": 6,
+      "is_rest_day": false,
+      "title": "Light full body, handstand and both splits",
+      "blocks": [
+        {
+          "kind": "warmup",
+          "title": "Warm-up",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Marching", "prescription": "1 min" },
+            { "name": "Arm circles", "prescription": "1 min" },
+            { "name": "Hip rotations", "prescription": "1 min" },
+            { "name": "Cat-cow", "prescription": "1 min" },
+            { "name": "Wrist rotations", "prescription": "1 min" }
+          ]
+        },
+        {
+          "kind": "strength",
+          "title": "Light strength",
+          "minutes": 20,
+          "assumption_note": null,
+          "items": [
+            { "name": "Bodyweight squats", "prescription": "2x12" },
+            { "name": "Wall push-ups", "prescription": "2x12" },
+            { "name": "Bird dog", "prescription": "2x10" },
+            { "name": "Glute bridges", "prescription": "2x12" },
+            { "name": "Dead bug", "prescription": "2x10" }
+          ]
+        },
+        {
+          "kind": "handstand",
+          "title": "Handstand",
+          "minutes": 10,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle wrist mobility circles", "prescription": "2 min" },
+            { "name": "Easy shoulder rolls and wall slides", "prescription": "3 min" },
+            { "name": "Cat-cow breathing", "prescription": "3 min" },
+            { "name": "Relaxed child's pose", "prescription": "2 min" }
+          ],
+          "items": [
+            { "name": "Wrist preparation", "prescription": "1 min" },
+            { "name": "Downward dog", "prescription": "1 min" },
+            { "name": "Wall handstand", "prescription": "3x15 to 20 s" },
+            { "name": "Gentle shoulder shrugs", "prescription": "2x5" },
+            { "name": "Balance practice", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "splits",
+          "title": "Both splits",
+          "minutes": 20,
+          "assumption_note": null,
+          "pain_alternative": [
+            { "name": "Gentle hip flexor rocking", "prescription": "5 min" },
+            { "name": "Easy butterfly breathing", "prescription": "5 min" },
+            { "name": "Slow hip circles", "prescription": "5 min" },
+            { "name": "Supine gentle mobility", "prescription": "5 min" }
+          ],
+          "items": [
+            { "name": "Front: low lunge", "prescription": "1 min each leg" },
+            { "name": "Front: half split", "prescription": "1 min each leg" },
+            { "name": "Front: supported front split", "prescription": "1 min each leg" },
+            { "name": "Middle: butterfly", "prescription": "1 min" },
+            { "name": "Middle: frog stretch", "prescription": "1 min" },
+            { "name": "Middle: wide-leg forward fold", "prescription": "1 min" },
+            { "name": "Middle: supported middle split", "prescription": "1 min" },
+            { "name": "Gentle mobility", "prescription": "remaining time" }
+          ]
+        },
+        {
+          "kind": "cooldown",
+          "title": "Cool-down",
+          "minutes": 5,
+          "assumption_note": null,
+          "items": [
+            { "name": "Child's pose", "prescription": "gentle hold" },
+            { "name": "Gentle back stretch", "prescription": "gentle hold" },
+            { "name": "Breathing", "prescription": "slow breaths" }
+          ]
+        }
+      ]
+    },
+    {
+      "day": "Sunday",
+      "weekday": 7,
+      "is_rest_day": true,
+      "title": "Rest day",
+      "blocks": [
+        {
+          "kind": "rest",
+          "title": "Optional recovery",
+          "minutes": 0,
+          "assumption_note": "No strength, handstands, or deep splits on Sunday.",
+          "items": [
+            { "name": "Optional gentle walk", "prescription": "optional" },
+            { "name": "Light mobility", "prescription": "optional" },
+            { "name": "Relaxation", "prescription": "optional" }
+          ]
+        }
+      ]
+    }
+  ]
+}
