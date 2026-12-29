@@ -62,6 +62,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var recognizer: SpeechRecognizer? = null
     private var pendingMicResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
+    private var pendingCalendarResult: MethodChannel.Result? = null
     private var pendingBackupResult: MethodChannel.Result? = null
     private var pendingBackupArgs: Map<*, *>? = null
     private var pendingBackupImportPassword: String? = null
@@ -200,6 +201,42 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CalendarContractHelper.CHANNEL_NAME)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasPermissions" -> result.success(CalendarContractHelper.hasPermissions(this))
+                    "requestPermissions" -> {
+                        if (CalendarContractHelper.hasPermissions(this)) {
+                            result.success(true)
+                        } else {
+                            pendingCalendarResult = result
+                            requestPermissions(
+                                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+                                920,
+                            )
+                        }
+                    }
+                    "listCalendars" -> result.success(CalendarContractHelper.listCalendars(this))
+                    "readEvents" -> {
+                        val startMs = (call.argument<Number>("startMs"))?.toLong() ?: 0L
+                        val endMs = (call.argument<Number>("endMs"))?.toLong() ?: 0L
+                        result.success(CalendarContractHelper.readEvents(this, startMs, endMs))
+                    }
+                    "insertBlock" -> {
+                        val calendarId = call.argument<String>("calendarId")?.toLongOrNull()
+                        val title = call.argument<String>("title") ?: ""
+                        val startMs = (call.argument<Number>("startMs"))?.toLong() ?: 0L
+                        val endMs = (call.argument<Number>("endMs"))?.toLong() ?: 0L
+                        val note = call.argument<String>("note") ?: ""
+                        if (calendarId == null || title.isBlank() || endMs <= startMs) {
+                            result.error("invalid_args", "Calendar ID, title, and valid time range are required.", null)
+                        } else {
+                            result.success(CalendarContractHelper.insertBlockEvent(this, calendarId, title, startMs, endMs, note))
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -211,6 +248,10 @@ class MainActivity : FlutterFragmentActivity() {
         if (requestCode == 915) {
             pendingNotificationResult?.success(notificationsAllowed())
             pendingNotificationResult = null
+        }
+        if (requestCode == 920) {
+            pendingCalendarResult?.success(CalendarContractHelper.hasPermissions(this))
+            pendingCalendarResult = null
         }
     }
 
