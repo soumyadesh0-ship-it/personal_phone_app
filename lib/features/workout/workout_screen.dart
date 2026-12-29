@@ -15,6 +15,7 @@ import 'workout_detail_screen.dart';
 import 'workout_form_screen.dart';
 import 'workout_stats_service.dart';
 import 'guided_workout_screen.dart';
+import 'weekly_exercise_plan_card.dart';
 
 enum _WorkoutSort { newest, oldest, longest }
 
@@ -182,6 +183,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               subtitle: '${stats.totalMinutes} minutes completed',
               accent: AppPalette.yellow,
             ),
+            const SizedBox(height: 18),
+            WeeklyExercisePlanCard(database: widget.database),
             const SizedBox(height: 18),
             _GuidedRoutineDashboard(
               database: widget.database,

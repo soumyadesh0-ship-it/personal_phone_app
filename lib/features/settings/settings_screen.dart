@@ -1,13 +1,19 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
-import 'privacy_permissions_service.dart';
-import 'backup_restore_screen.dart';
+import '../../core/ai_client.dart';
 import '../../core/database/app_database.dart';
-
 import '../../core/theme/app_palette.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
+import '../plan/setup_wizard_screen.dart';
+import 'backup_restore_screen.dart';
+import 'privacy_permissions_service.dart';
 
 /// M1 Settings screen focused on Appearance (Light / Dark / System Default)
 /// and read-only privacy facts.
@@ -186,6 +192,33 @@ class SettingsScreen extends StatelessWidget {
                         child: Text(
                           'Create or restore a password-protected local backup',
                         ),
+                      ),
+                      Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _OneButtonExportCard(database: database),
+                const SizedBox(height: 24),
+                Text('AI Provider (optional)', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 10),
+                const _AiKeySettingsCard(),
+                const SizedBox(height: 24),
+                Text('Semester Setup', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 10),
+                PlayfulCard(
+                  onTap: () => Navigator.of(context).push(
+                    PlayfulPageRoute<void>(
+                      builder: (_) => SetupWizardScreen(database: database),
+                    ),
+                  ),
+                  padding: const EdgeInsets.all(16),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.auto_fix_high_outlined),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text('Edit targets, CGPA & weekly track hours'),
                       ),
                       Icon(Icons.chevron_right_rounded),
                     ],
@@ -504,6 +537,162 @@ class _PrivacyRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _OneButtonExportCard extends StatefulWidget {
+  const _OneButtonExportCard({required this.database});
+  final AppDatabase database;
+
+  @override
+  State<_OneButtonExportCard> createState() => _OneButtonExportCardState();
+}
+
+class _OneButtonExportCardState extends State<_OneButtonExportCard> {
+  bool _exporting = false;
+
+  Future<void> _exportAll() async {
+    setState(() => _exporting = true);
+    try {
+      final tableRows = await widget.database
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+          )
+          .get();
+      final dump = <String, dynamic>{
+        'exportedAt': DateTime.now().toIso8601String(),
+        'schemaVersion': widget.database.schemaVersion,
+        'tables': <String, dynamic>{},
+      };
+      for (final row in tableRows) {
+        final name = row.read<String>('name');
+        final data = await widget.database
+            .customSelect('SELECT * FROM "$name"')
+            .get();
+        (dump['tables'] as Map<String, dynamic>)[name] =
+            data.map((r) => r.data).toList();
+      }
+      final docs = await getApplicationDocumentsDirectory();
+      final outDir = Directory(p.join(docs.path, 'exports'));
+      await outDir.create(recursive: true);
+      final file = File(
+        p.join(
+          outDir.path,
+          'personal_phone_app_export_${DateTime.now().millisecondsSinceEpoch}.json',
+        ),
+      );
+      await file.writeAsString(const JsonEncoder.withIndent('  ').convert(dump));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Exported to ${file.path}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Export failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PlayfulCard(
+      onTap: _exporting ? null : _exportAll,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const Icon(Icons.file_download_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _exporting
+                  ? 'Exporting all data...'
+                  : 'One-button export of all data (JSON file)',
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
+    );
+  }
+}
+
+class _AiKeySettingsCard extends StatefulWidget {
+  const _AiKeySettingsCard();
+
+  @override
+  State<_AiKeySettingsCard> createState() => _AiKeySettingsCardState();
+}
+
+class _AiKeySettingsCardState extends State<_AiKeySettingsCard> {
+  final AiClient _aiClient = AiClient();
+  bool _hasKey = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _aiClient.hasApiKey().then((v) {
+      if (mounted) setState(() => _hasKey = v);
+    });
+  }
+
+  Future<void> _editKey() async {
+    final ctrl = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('AI API Key'),
+        content: TextField(
+          controller: ctrl,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'Gemini API key (stored in Keystore)',
+            hintText: 'Leave empty to clear',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await _aiClient.saveApiKey(ctrl.text);
+      final has = await _aiClient.hasApiKey();
+      if (mounted) setState(() => _hasKey = has);
+    }
+    ctrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PlayfulCard(
+      onTap: _editKey,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const Icon(Icons.vpn_key_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('API key (flutter_secure_storage)'),
+                Text(
+                  _hasKey
+                      ? 'Configured · Crisis check always runs first'
+                      : 'Not set · All AI calls stay disabled',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
     );
   }
 }

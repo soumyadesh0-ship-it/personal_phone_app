@@ -1,21 +1,23 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/database/entries_repository.dart';
 import '../../core/database/app_database.dart';
+import '../../core/database/entries_repository.dart';
+import '../../core/database/planner_repository.dart';
 import '../../core/database/workouts_repository.dart';
 import '../../core/theme/app_palette.dart';
 import '../../core/widgets/mood_character.dart';
 import '../../core/widgets/playful_widgets.dart';
-import '../workout/workout_stats_service.dart';
+import '../calendar/activity_calendar_screen.dart';
+import '../expenses/expenses_screen.dart';
+import '../wellbeing/activities_screen.dart';
 import '../wellbeing/mood_tracker.dart';
 import '../wellbeing/today_screen_time.dart';
-import '../wellbeing/activities_screen.dart';
-import '../expenses/expenses_screen.dart';
-import '../calendar/activity_calendar_screen.dart';
+import '../workout/exercise_plan_service.dart';
+import '../workout/workout_stats_service.dart';
 
-/// Main personal dashboard displaying real daily activity from entries and
-/// workouts, quick shortcuts, and recent captures.
+/// Main personal dashboard showing screen time, refocus tiles, Redirect button,
+/// deadlines, three priorities, today's exercise blocks, and a shortcut to Journal.
 class TodayScreen extends StatelessWidget {
   const TodayScreen({
     super.key,
@@ -23,12 +25,14 @@ class TodayScreen extends StatelessWidget {
     required this.database,
     required this.workoutsRepository,
     required this.onNavigateTab,
+    this.exercisePlanLoader,
   });
 
   final EntriesRepository entriesRepository;
   final AppDatabase database;
   final WorkoutsRepository workoutsRepository;
   final ValueChanged<int> onNavigateTab;
+  final Future<ExerciseWeekPlan> Function()? exercisePlanLoader;
 
   static final DateFormat _dateFormat = DateFormat('EEEE, d MMM yyyy');
 
@@ -152,7 +156,7 @@ class TodayScreen extends StatelessWidget {
                         subtitle: '${entries.length} total saved',
                         accent: AppPalette.skyBlue,
                         character: CharacterKind.curiousArch,
-                        onTap: () => onNavigateTab(2),
+                        onTap: () => onNavigateTab(1),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -210,6 +214,40 @@ class TodayScreen extends StatelessWidget {
                         size: 16,
                         color: palette.ink,
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _TodayExerciseBlocksSection(
+                  loader: exercisePlanLoader ?? ExercisePlanService.load,
+                  onOpenWorkout: () => onNavigateTab(4),
+                ),
+                const SizedBox(height: 16),
+                _TodayDeadlinesAndPriorities(
+                  database: database,
+                  onOpenPlan: () => onNavigateTab(2),
+                ),
+                const SizedBox(height: 16),
+                _RedirectButton(),
+                const SizedBox(height: 12),
+                PlayfulCard(
+                  onTap: () => onNavigateTab(1),
+                  color: AppPalette.softTint(AppPalette.lavender, brightness),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.book_outlined),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Open Journal (text, voice & photo)',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
                     ],
                   ),
                 ),
@@ -323,6 +361,169 @@ class _MetricTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TodayExerciseBlocksSection extends StatelessWidget {
+  const _TodayExerciseBlocksSection({
+    required this.loader,
+    required this.onOpenWorkout,
+  });
+
+  final Future<ExerciseWeekPlan> Function() loader;
+  final VoidCallback onOpenWorkout;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<ExerciseWeekPlan>(
+      future: loader(),
+      builder: (context, snapshot) {
+        final plan = snapshot.data;
+        if (plan == null) return const SizedBox.shrink();
+        final todayPlan = plan.forDate(DateTime.now());
+        final theme = Theme.of(context);
+
+        return PlayfulCard(
+          onTap: onOpenWorkout,
+          color: AppPalette.softTint(AppPalette.coral, theme.brightness),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "Today's exercise: ${todayPlan.title}",
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  Text(
+                    todayPlan.isRestDay ? 'Rest' : '${todayPlan.totalMinutes} min',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final block in todayPlan.blocks)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(block.title, style: theme.textTheme.bodySmall),
+                      ),
+                      Text(
+                        block.minutes > 0 ? '${block.minutes} min' : 'optional',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TodayDeadlinesAndPriorities extends StatelessWidget {
+  const _TodayDeadlinesAndPriorities({
+    required this.database,
+    required this.onOpenPlan,
+  });
+
+  final AppDatabase database;
+  final VoidCallback onOpenPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = PlannerRepository(database);
+    return FutureBuilder<List<PlannerTask>>(
+      future: repo.getTasks(),
+      builder: (context, snap) {
+        final all = (snap.data ?? const <PlannerTask>[])
+            .where((t) => t.status != 'done')
+            .toList();
+        final priorities = all.take(3).toList();
+        final now = DateTime.now();
+        final next7 = now.add(const Duration(days: 7));
+        final deadlines = all.where((t) {
+          if (t.dueDate == null) return false;
+          final d = t.dueDate!.toLocal();
+          return !d.isBefore(DateTime(now.year, now.month, now.day)) &&
+              !d.isAfter(next7);
+        }).toList();
+        final theme = Theme.of(context);
+
+        return PlayfulCard(
+          onTap: onOpenPlan,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Three priorities', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 6),
+              if (priorities.isEmpty)
+                Text(
+                  'No open tasks yet. Add deadlines in Plan.',
+                  style: theme.textTheme.bodySmall,
+                )
+              else
+                for (final p in priorities)
+                  Text('• ${p.title} (${p.track})', style: theme.textTheme.bodySmall),
+              const SizedBox(height: 10),
+              Text(
+                'Deadlines (next 7 days): ${deadlines.length}',
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _RedirectButton extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return PillActionButton(
+      label: 'Redirect',
+      icon: Icons.autorenew_rounded,
+      backgroundColor: AppPalette.yellow,
+      foregroundColor: AppPalette.charcoal,
+      badgeColor: AppPalette.charcoal,
+      badgeIconColor: AppPalette.yellow,
+      onPressed: () {
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Redirect your attention'),
+            content: const Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Pick one step away from scrolling:'),
+                SizedBox(height: 10),
+                Text('• 25-minute drawing sprint'),
+                SizedBox(height: 6),
+                Text('• 25-minute hardware bench time'),
+                SizedBox(height: 6),
+                Text('• One Apna Sigma module'),
+              ],
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Got it'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

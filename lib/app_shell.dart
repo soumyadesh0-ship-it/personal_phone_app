@@ -1,22 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'core/database/entries_repository.dart';
 import 'core/database/app_database.dart';
+import 'core/database/entries_repository.dart';
 import 'core/database/workouts_repository.dart';
 import 'core/theme/app_palette.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/widgets/mood_character.dart';
 import 'core/widgets/playful_widgets.dart';
 import 'features/analysis/analysis_screen.dart';
-import 'features/capture/capture_screen.dart';
 import 'features/capture/journal_screen.dart';
-import 'features/settings/settings_screen.dart';
+import 'features/plan/plan_screen.dart';
 import 'features/search/global_search_screen.dart';
+import 'features/settings/settings_screen.dart';
 import 'features/tasks/today_screen.dart';
 import 'features/workout/workout_screen.dart';
 
-/// Five-tab bottom navigation shell connecting all M1–M3 screens:
-/// Today, Capture, Journal, Analysis, and Workout.
+/// Five-tab bottom navigation shell: Today, Journal, Plan, Analysis, Workout.
+/// (Replaces the separate Capture tab by merging Capture into Journal.)
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
@@ -38,13 +38,12 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  // Open on the Today personal dashboard.
   int _selectedIndex = 0;
 
   static const List<String> _titles = [
     'Today',
-    'Capture',
     'Journal',
+    'Plan',
     'Analysis',
     'Workout',
   ];
@@ -82,32 +81,32 @@ class _AppShellState extends State<AppShell> {
     final palette = AppColors.of(context);
     final body = switch (_selectedIndex) {
       0 => TodayScreen(
-        key: const ValueKey('tab-today'),
-        database: widget.database,
-        entriesRepository: widget.repository,
-        workoutsRepository: widget.workoutsRepository,
-        onNavigateTab: _selectTab,
-      ),
-      1 => CaptureScreen(
-        key: const ValueKey('tab-capture'),
-        repository: widget.repository,
-      ),
-      2 => JournalScreen(
-        key: const ValueKey('tab-journal'),
-        repository: widget.repository,
-        database: widget.database,
-        workoutsRepository: widget.workoutsRepository,
-      ),
+          key: const ValueKey('tab-today'),
+          database: widget.database,
+          entriesRepository: widget.repository,
+          workoutsRepository: widget.workoutsRepository,
+          onNavigateTab: _selectTab,
+        ),
+      1 => JournalScreen(
+          key: const ValueKey('tab-journal'),
+          repository: widget.repository,
+          database: widget.database,
+          workoutsRepository: widget.workoutsRepository,
+        ),
+      2 => PlanScreen(
+          key: const ValueKey('tab-plan'),
+          database: widget.database,
+        ),
       3 => AnalysisScreen(
-        key: const ValueKey('tab-analysis'),
-        entriesRepository: widget.repository,
-        workoutsRepository: widget.workoutsRepository,
-      ),
+          key: const ValueKey('tab-analysis'),
+          entriesRepository: widget.repository,
+          workoutsRepository: widget.workoutsRepository,
+        ),
       4 => WorkoutScreen(
-        key: const ValueKey('tab-workout'),
-        database: widget.database,
-        repository: widget.workoutsRepository,
-      ),
+          key: const ValueKey('tab-workout'),
+          database: widget.database,
+          repository: widget.workoutsRepository,
+        ),
       _ => const SizedBox.shrink(),
     };
 
@@ -225,12 +224,12 @@ class _FloatingPillNavBar extends StatelessWidget {
 
   static const _items = [
     (icon: Icons.today_outlined, active: Icons.today_rounded, label: 'Today'),
-    (
-      icon: Icons.edit_note_outlined,
-      active: Icons.edit_note_rounded,
-      label: 'Capture',
-    ),
     (icon: Icons.book_outlined, active: Icons.book_rounded, label: 'Journal'),
+    (
+      icon: Icons.event_note_outlined,
+      active: Icons.event_note_rounded,
+      label: 'Plan',
+    ),
     (
       icon: Icons.bar_chart_outlined,
       active: Icons.bar_chart_rounded,
