@@ -70,33 +70,34 @@ void main() {
       );
       expect(find.text('How was your day?'), findsOneWidget);
       expect(find.text('Today'), findsWidgets);
-      expect(find.text('Capture'), findsOneWidget);
       expect(find.text('Journal'), findsWidgets);
+      expect(find.text('Plan'), findsOneWidget);
       expect(find.text('Analysis'), findsWidgets);
       expect(find.text('Workout'), findsOneWidget);
 
-      // Go to Capture and save an entry with tag "Study".
-      await tester.tap(find.text('Capture'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byType(TextField).first,
-        'Finished reading the M2 and M3 architecture.',
-      );
-      await tester.tap(find.text('Study'));
-      await tester.pump();
-      await tester.ensureVisible(find.text('Save Entry'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save Entry'));
-      await tester.pumpAndSettle();
-
-      // Verify entry appears in Journal.
+      // Go to Journal (merged Capture + Journal) and save an entry with tag "Study".
       await tester.tap(find.text('Journal'));
       await tester.pumpAndSettle();
-      expect(find.text('1 entry saved locally'), findsOneWidget);
+      await tester.tap(find.text('Study'));
+      await tester.pump();
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == 'Write a note...',
+        ),
+        'Finished reading the M2 and M3 architecture.',
+      );
+      await tester.tap(find.byTooltip('Save text entry'));
+      await tester.pumpAndSettle();
       expect(
         find.text('Finished reading the M2 and M3 architecture.'),
         findsOneWidget,
       );
+
+      // Open Plan hub and confirm key sections exist.
+      await tester.tap(find.text('Plan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Academics'), findsOneWidget);
+      expect(find.text('LeetCode'), findsOneWidget);
 
       // Verify Analysis reflects the saved entry.
       await tester.tap(find.text('Analysis'));
@@ -124,6 +125,12 @@ void main() {
       );
       expect(find.text('Guided Workout Routine'), findsOneWidget);
       expect(find.text('Bodyweight squats'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Set-by-set workout controls'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Set-by-set workout controls'), findsOneWidget);
       expect(find.byType(Checkbox), findsWidgets);
       expect(find.text('Log a workout'), findsNothing);
 

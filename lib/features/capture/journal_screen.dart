@@ -135,8 +135,8 @@ class _JournalScreenState extends State<JournalScreen> {
     });
 
     await _speech.listen(
-      listenFor: _maxVoiceDuration,
       listenOptions: SpeechListenOptions(
+        listenFor: _maxVoiceDuration,
         onDevice: true,
         partialResults: true,
       ),
