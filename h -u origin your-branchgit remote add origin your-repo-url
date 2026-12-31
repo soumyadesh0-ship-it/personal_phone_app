@@ -1,0 +1,27 @@
+[35m.gitignore[m[36m:[m[32m50[m[36m:[m# Private local databases and [1;31msecret[ms (never commit)
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m41[m[36m:[mimport javax.crypto.[1;31mSecret[mKeyFactory
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m43[m[36m:[mimport javax.crypto.spec.[1;31mSecret[mKeySpec
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m49[m[36m:[mimport javax.crypto.[1;31mSecret[mKey
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m453[m[36m:[m    private fun backupKey(password: String, salt: ByteArray): [1;31mSecret[mKeySpec {
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m456[m[36m:[m        return try { [1;31mSecret[mKeySpec([1;31mSecret[mKeyFactory.getInstance("PBKDF2WithHmacSHA256").generate[1;31mSecret[m(spec).encoded, "AES") }
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m588[m[36m:[m    private fun audioKey(): [1;31mSecret[mKey {
+[35mandroid/app/src/main/kotlin/com/example/personal_phone_app/MainActivity.kt[m[36m:[m[32m590[m[36m:[m        (store.getKey(audioKeyAlias, null) as? [1;31mSecret[mKey)?.let { return it }
+[35mlib/core/ai_client.dart[m[36m:[m[32m49[m[36m:[m  static const String _[1;31mapiKey[mStorageKey = 'personal_phone_app_ai_[1;31mapi_key[m_v1';
+[35mlib/core/ai_client.dart[m[36m:[m[32m56[m[36m:[m  Future<String?> read[1;31mApiKey[m() => _storage.read(key: _[1;31mapiKey[mStorageKey);
+[35mlib/core/ai_client.dart[m[36m:[m[32m58[m[36m:[m  Future<void> save[1;31mApiKey[m(String key) async {
+[35mlib/core/ai_client.dart[m[36m:[m[32m61[m[36m:[m      await _storage.delete(key: _[1;31mapiKey[mStorageKey);
+[35mlib/core/ai_client.dart[m[36m:[m[32m63[m[36m:[m      await _storage.write(key: _[1;31mapiKey[mStorageKey, value: trimmed);
+[35mlib/core/ai_client.dart[m[36m:[m[32m67[m[36m:[m  Future<bool> has[1;31mApiKey[m() async {
+[35mlib/core/ai_client.dart[m[36m:[m[32m68[m[36m:[m    final key = await read[1;31mApiKey[m();
+[35mlib/core/ai_client.dart[m[36m:[m[32m91[m[36m:[m    final [1;31mapiKey[m = await read[1;31mApiKey[m();
+[35mlib/core/ai_client.dart[m[36m:[m[32m92[m[36m:[m    if ([1;31mapiKey[m == null || [1;31mapiKey[m.trim().isEmpty) {
+[35mlib/core/ai_client.dart[m[36m:[m[32m110[m[36m:[m        [1;31mapiKey[m: [1;31mapiKey[m.trim(),
+[35mlib/core/ai_client.dart[m[36m:[m[32m143[m[36m:[m    required String [1;31mapiKey[m,
+[35mlib/core/ai_client.dart[m[36m:[m[32m154[m[36m:[m        'x-goog-[1;31mapi-key[m': [1;31mapiKey[m,
+[35mlib/features/settings/settings_screen.dart[m[36m:[m[32m637[m[36m:[m    _aiClient.has[1;31mApiKey[m().then((v) {
+[35mlib/features/settings/settings_screen.dart[m[36m:[m[32m663[m[36m:[m      await _aiClient.save[1;31mApiKey[m(ctrl.text);
+[35mlib/features/settings/settings_screen.dart[m[36m:[m[32m664[m[36m:[m      final has = await _aiClient.has[1;31mApiKey[m();
+[35mtest/encrypted_database_test.dart[m[36m:[m[32m31[m[36m:[m          transcript: '[1;31mSECRET[m_JOURNAL_ENTRY_$i',
+[35mtest/encrypted_database_test.dart[m[36m:[m[32m46[m[36m:[m      final needle = utf8.encode('[1;31mSECRET[m_JOURNAL_ENTRY_1');
+[35mtest/encrypted_database_test.dart[m[36m:[m[32m68[m[36m:[m      expect(loaded.first.transcript, '[1;31mSECRET[m_JOURNAL_ENTRY_12');
+[35mtest/encrypted_database_test.dart[m[36m:[m[32m70[m[36m:[m      expect(loaded.firstWhere((e) => e.transcript == '[1;31mSECRET[m_JOURNAL_ENTRY_2').aiAllowed, isTrue);
